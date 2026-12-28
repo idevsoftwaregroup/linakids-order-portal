@@ -12,21 +12,30 @@ Order creation returns:
 - a human-readable order number for customer support;
 - a cryptographically random tracking token (32 random bytes), shown once.
 
-Only the SHA-256 hash of the token is stored. The public tracking endpoint returns status and the seller's message only; it never returns the customer's name, phone, address, amount, or uploaded files.
+Only the SHA-256 hash of the token is stored. The public tracking endpoint returns status and the seller's message only; it never returns the customer's name, phone, address, amount, or uploaded files. Tracking responses are marked no-store.
 
 ## Private uploads
 
-Images are written to a private directory and are not served as static files. Admin image endpoints require the configured admin API key. For production, put the private storage on encrypted persistent storage, scan uploads, enforce request-size limits at the reverse proxy, and use short-lived signed URLs or authenticated streaming.
+Images are written to a private directory and are not served as static files. Admin image endpoints require the configured admin API key. The API checks JPEG, PNG, and WebP file signatures and caps each image at 8 MB. Production still requires encrypted persistent storage, malware scanning, retention policy, and reverse-proxy request limits.
 
 ## Notifications
 
-The initial notifier logs events. Configure a WhatsApp Business Platform integration before production. Business-initiated WhatsApp messages generally require approved templates; free-form text is subject to the 24-hour customer-service window. Keep message delivery asynchronous with retries and an outbox table in the production hardening phase.
+The API has a configurable WhatsApp Cloud API template sender. It sends a seller template on order creation and a customer template after manual payment review. Both templates must be approved in WhatsApp Manager and their language/variable order must match the configured payload. Without credentials, notification attempts are logged and orders remain saved. API acceptance is not a delivery receipt; delivery webhooks, durable retries, and an outbox table are still needed.
+
+## Security controls implemented
+
+- Per-IP order submission rate limit: five submissions per ten minutes.
+- Multipart request parsing limit: 17 MB.
+- File signature checks against JPEG, PNG, and WebP magic bytes.
+- Tracking and admin responses use no-store caching headers.
+- Basic security response headers and HSTS outside Development.
+- Fixed-time comparison for the bootstrap admin API key.
 
 ## Production hardening before launch
 
-- Replace the bootstrap admin API-key mechanism with proper admin identity, MFA, and role-based authorization.
-- Add rate limiting, CAPTCHA/anti-bot protection, request-size limits, and audit logs.
-- Add OTP or a verified phone flow if customer-facing tracking needs stronger identity binding.
-- Add image content inspection, malware scanning, retention policy, backups, and encryption at rest.
-- Add EF Core migrations and automated integration tests.
-- Configure HTTPS, CORS, secrets management, monitoring, and WhatsApp templates.
+- Replace bootstrap admin API-key access with proper admin identity, MFA, and role-based authorization.
+- Add CAPTCHA/anti-bot protection and audit logs.
+- Add phone OTP if customer tracking needs stronger identity binding.
+- Add image decoding limits, malware scanning, backups, and encryption at rest.
+- Add EF Core migrations, automated integration tests, and notification outbox/retry processing.
+- Configure HTTPS, trusted reverse-proxy headers, CORS, secrets management, delivery webhooks, monitoring, and WhatsApp templates.
