@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080";
+const API = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "development" ? "http://localhost:5080" : "");
 type Notification = { id: string; orderNumber: string; notificationType: string; attempts: number; lastError?: string | null; createdAt: string; nextAttemptAt: string; sentAt?: string | null; failedAt?: string | null };
 type DeliveryStatus = { providerMessageId: string; status: string; recipientLastFour?: string | null; providerTimestamp?: string | null; errorCode?: string | null; errorTitle?: string | null; receivedAt: string };
 type Order = {
