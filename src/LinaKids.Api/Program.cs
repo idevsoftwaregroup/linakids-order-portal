@@ -103,6 +103,85 @@ if (app.Environment.IsDevelopment())
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "LinaKids.Api" }));
 
+app.MapGet("/api/webhooks/whatsapp", (HttpRequest request, IConfiguration config) =>
+{
+    var mode = request.Query["hub.mode"].ToString();
+    var suppliedToken = request.Query["hub.verify_token"].ToString();
+    var challenge = request.Query["hub.challenge"].ToString();
+    var expectedToken = config["Meta:WebhookVerifyToken"];
+    if (mode != "subscribe" || string.IsNullOrWhiteSpace(expectedToken) ||
+        string.IsNullOrWhiteSpace(suppliedToken) ||
+        !CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(expectedToken), Encoding.UTF8.GetBytes(suppliedToken)))
+        return Results.Unauthorized();
+
+    return Results.Text(challenge, "text/plain");
+});
+
+app.MapPost("/api/webhooks/whatsapp", async (
+    HttpContext http,
+    IConfiguration config,
+    ILoggerFactory loggerFactory,
+    CancellationToken ct) =>
+{
+    const long maxPayloadBytes = 1_048_576;
+    var appSecret = config["Meta:AppSecret"];
+    if (string.IsNullOrWhiteSpace(appSecret))
+        return Results.Problem("WhatsApp webhook is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    var sizeFeature = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
+    if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = maxPayloadBytes;
+    if (http.Request.ContentLength is > maxPayloadBytes)
+        return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+    await using var buffer = new MemoryStream();
+    await http.Request.Body.CopyToAsync(buffer, ct);
+    if (buffer.Length > maxPayloadBytes)
+        return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+
+    var payload = buffer.ToArray();
+    var signature = http.Request.Headers["X-Hub-Signature-256"].ToString();
+    if (!MetaWebhookSignatureValidator.IsValid(payload, signature, appSecret))
+        return Results.Unauthorized();
+
+    try
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(payload);
+        var logger = loggerFactory.CreateLogger("LinaKids.WhatsAppWebhook");
+        var statusCount = 0;
+        if (document.RootElement.TryGetProperty("entry", out var entries) && entries.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("changes", out var changes) || changes.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+                foreach (var change in changes.EnumerateArray())
+                {
+                    if (!change.TryGetProperty("value", out var value) ||
+                        !value.TryGetProperty("statuses", out var statuses) ||
+                        statuses.ValueKind != System.Text.Json.JsonValueKind.Array) continue;
+
+                    foreach (var status in statuses.EnumerateArray())
+                    {
+                        var messageId = status.TryGetProperty("id", out var id) ? id.GetString() : null;
+                        var state = status.TryGetProperty("status", out var stateElement) ? stateElement.GetString() : null;
+                        var recipient = status.TryGetProperty("recipient_id", out var recipientElement) ? recipientElement.GetString() : null;
+                        logger.LogInformation("WhatsApp delivery callback: message {MessageId}, status {Status}, recipient ending {LastFour}.",
+                            messageId, state, recipient is { Length: > 4 } ? recipient[^4..] : "****");
+                        statusCount++;
+                    }
+                }
+            }
+        }
+
+        logger.LogInformation("Accepted verified WhatsApp webhook with {StatusCount} delivery status updates.", statusCount);
+        return Results.Ok(new { received = true });
+    }
+    catch (System.Text.Json.JsonException)
+    {
+        return Results.BadRequest(new { error = "Invalid webhook JSON." });
+    }
+});
+
 app.MapPost("/api/admin/session/login", async (HttpContext http, LoginRequest body) =>
 {
     var configuredKey = app.Configuration["Admin:ApiKey"];
