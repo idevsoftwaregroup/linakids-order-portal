@@ -1,12 +1,11 @@
 services:
   db:
     image: postgres:17-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_DB: linakids
       POSTGRES_USER: linakids
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
-    ports:
-      - "5432:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - linakids-db:/var/lib/postgresql/data
     healthcheck:
@@ -15,5 +14,47 @@ services:
       timeout: 5s
       retries: 10
 
+  api:
+    build:
+      context: ../src/LinaKids.Api
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Database: Host=db;Port=5432;Database=linakids;Username=linakids;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      Admin__ApiKey: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in .env}
+      Storage__PrivatePath: /data/private-uploads
+      Cors__Origins__0: ${WEB_ORIGIN:-http://localhost:3000}
+      WhatsApp__ApiVersion: ${WHATSAPP_API_VERSION:-v22.0}
+      WhatsApp__PhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WhatsApp__AccessToken: ${WHATSAPP_ACCESS_TOKEN:-}
+      WhatsApp__SellerPhoneNumber: ${WHATSAPP_SELLER_PHONE_NUMBER:-}
+      WhatsApp__LanguageCode: ${WHATSAPP_LANGUAGE_CODE:-fa}
+      WhatsApp__NewOrderTemplate: ${WHATSAPP_NEW_ORDER_TEMPLATE:-linakids_new_order}
+      WhatsApp__OrderStatusTemplate: ${WHATSAPP_ORDER_STATUS_TEMPLATE:-linakids_order_status}
+    ports:
+      - "5080:8080"
+    volumes:
+      - linakids-uploads:/data/private-uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ../web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5080}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
 volumes:
   linakids-db:
+  linakids-uploads:
