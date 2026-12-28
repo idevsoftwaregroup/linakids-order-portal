@@ -195,9 +195,6 @@ app.MapPost("/api/webhooks/whatsapp", async (
                             messageId, state, recipient is { Length: > 4 } ? recipient[^4..] : "****");
                         if (!string.IsNullOrWhiteSpace(messageId) && !string.IsNullOrWhiteSpace(state))
                         {
-                            var exists = await db.WhatsAppDeliveryStatuses.AnyAsync(
-                                x => x.ProviderMessageId == messageId && x.Status == state, ct);
-                            if (!exists)
                             {
                                 DateTimeOffset? providerTime = null;
                                 if (status.TryGetProperty("timestamp", out var timestampElement) &&
