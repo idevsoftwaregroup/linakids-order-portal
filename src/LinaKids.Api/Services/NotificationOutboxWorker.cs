@@ -7,7 +7,6 @@ namespace LinaKids.Api.Services;
 public sealed class NotificationOutboxWorker(
     IServiceScopeFactory scopeFactory,
     IOrderNotifier notifier,
-    ICustomerPushNotifier pushNotifier,
     ILogger<NotificationOutboxWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
@@ -40,6 +39,7 @@ public sealed class NotificationOutboxWorker(
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pushNotifier = scope.ServiceProvider.GetRequiredService<ICustomerPushNotifier>();
         var pending = await db.NotificationOutbox
             .Include(x => x.Order)
             .Where(x => x.SentAt == null && x.FailedAt == null && x.NextAttemptAt <= DateTimeOffset.UtcNow)
