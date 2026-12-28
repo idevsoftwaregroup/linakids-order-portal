@@ -15,6 +15,24 @@ public sealed class AppDbContextModelSnapshot : ModelSnapshot
         modelBuilder.HasAnnotation("ProductVersion", "10.0.16")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+
+        modelBuilder.Entity("LinaKids.Api.Models.NotificationOutbox", b =>
+        {
+            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+            b.Property<int>("Attempts").HasColumnType("integer");
+            b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<DateTimeOffset?>("FailedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("LastError").HasMaxLength(1000).HasColumnType("character varying(1000)");
+            b.Property<DateTimeOffset>("NextAttemptAt").HasColumnType("timestamp with time zone");
+            b.Property<Guid>("OrderId").HasColumnType("uuid");
+            b.Property<string>("NotificationType").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)");
+            b.Property<DateTimeOffset?>("SentAt").HasColumnType("timestamp with time zone");
+            b.HasKey("Id");
+            b.HasIndex("OrderId");
+            b.HasIndex("SentAt", "FailedAt", "NextAttemptAt");
+            b.ToTable("NotificationOutbox");
+        });
+
         modelBuilder.Entity("LinaKids.Api.Models.Order", b =>
         {
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
