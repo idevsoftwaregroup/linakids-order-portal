@@ -23,6 +23,10 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartHeadersLengthLimit = 16 * 1024;
 });
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+var dataProtectionPath = builder.Configuration["Storage:DataProtectionPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "data-protection-keys");
+Directory.CreateDirectory(dataProtectionPath);
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath)).SetApplicationName("LinaKids");
+builder.Services.AddScoped<ICustomerPushNotifier, WebPushCustomerNotifier>();
 builder.Services.AddSingleton<PrivateFileStorage>();
 builder.Services.AddHttpClient("WhatsApp", client => client.Timeout = TimeSpan.FromSeconds(12));
 builder.Services.AddSingleton<IOrderNotifier, WhatsAppCloudApiNotifier>();
