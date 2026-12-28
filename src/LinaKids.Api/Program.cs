@@ -105,6 +105,11 @@ app.Use(async (context, next) =>
     await next();
 });
 if (!app.Environment.IsDevelopment()) app.UseHsts();
+
+// Serve the statically exported Next.js UI from the same IIS website.
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
 app.UseCors();
 app.Use(async (context, next) =>
 {
@@ -470,7 +475,10 @@ admin.MapGet("/orders/{id:guid}/images/{kind}", async (Guid id, string kind, App
     if (order is null) return Results.NotFound();
     var fileName = kind == "product" ? order.ProductImagePath : kind == "receipt" ? order.PaymentReceiptPath : null;
     if (fileName is null) return Results.BadRequest();
-    var root = config["Storage:PrivatePath"] ?? Path.Combine(app.Environment.ContentRootPath, "private-uploads");
+    var configuredRoot = config["Storage:PrivatePath"] ?? Path.Combine("..", "private", "uploads");
+    var root = Path.IsPathRooted(configuredRoot)
+        ? configuredRoot
+        : Path.GetFullPath(configuredRoot, app.Environment.ContentRootPath);
     var path = Path.Combine(root, fileName);
     var contentType = Path.GetExtension(fileName).ToLowerInvariant() switch
     {
@@ -520,6 +528,9 @@ static string NormalizeDigits(string value) => string.Concat(value.Select(charac
     >= '٠' and <= '٩' => (char)('0' + character - '٠'),
     _ => character
 }));
+
+// Client-side routes (/admin and /track/) are served by the exported Next.js application.
+app.MapFallbackToFile("index.html");
 
 app.Run();
 
