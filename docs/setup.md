@@ -1,48 +1,58 @@
-# Local setup
+# Setup and deployment
 
 ## Prerequisites
 
-- .NET 10 SDK
-- Node.js 22+
-- Docker Compose
+- .NET 10 SDK (for migrations/local API development)
+- Node.js 22+ (for local web development)
+- Docker Compose v2
 
-## Database
+## Docker Compose deployment
 
 From the repository root:
+
+1. Copy `.env.example` to `.env`.
+2. Set unique, strong values for `POSTGRES_PASSWORD` and `ADMIN_API_KEY`. Keep `.env` out of source control.
+3. Set `NEXT_PUBLIC_API_URL` to the API URL reachable by the customer's browser. For local use, keep `http://localhost:5080`.
+4. Start PostgreSQL:
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d db
 ```
 
-## API
+5. Create and apply the initial EF Core migration before starting the API:
 
 ```bash
 cd src/LinaKids.Api
-dotnet restore
-```
-
-Create and apply an initial migration:
-
-```bash
 dotnet tool install --global dotnet-ef
 dotnet ef migrations add InitialCreate
 dotnet ef database update
+cd ../..
 ```
 
-Set secrets through environment variables (do not commit them):
+For the migration command, make sure `ConnectionStrings__Database` points to the same database and credentials in `.env`. Do not commit generated secrets.
 
-- `ConnectionStrings__Database`
-- `Admin__ApiKey` (use a long random value)
-- `Storage__PrivatePath`
-- `Cors__Origins__0`
-
-Run:
+6. Build and start the full stack:
 
 ```bash
+docker compose -f infra/docker-compose.yml up --build -d
+```
+
+- Web: http://localhost:3000
+- API health: http://localhost:5080/health
+- API Swagger (Development environment only): run the API in Development to expose Swagger UI.
+
+The PostgreSQL data and private uploads are persisted in named Docker volumes. Back up both volumes. For production, put the stack behind HTTPS reverse proxy, restrict direct access to the API port, configure trusted proxy headers, and use managed secrets/storage.
+
+## Local development without the web container
+
+Start PostgreSQL as above, apply the EF migration, then run the API:
+
+```bash
+cd src/LinaKids.Api
 dotnet run --urls http://localhost:5080
 ```
 
-## Web
+In another terminal:
 
 ```bash
 cd web
@@ -50,19 +60,24 @@ npm install
 NEXT_PUBLIC_API_URL=http://localhost:5080 npm run dev
 ```
 
-Open http://localhost:3000.
+On PowerShell, set the variable before starting Next.js with:
+
+```powershell
+$env:NEXT_PUBLIC_API_URL = "http://localhost:5080"
+npm run dev
+```
 
 ## WhatsApp Cloud API setup
 
-The API now contains a configurable WhatsApp Cloud API template sender. It does not send anything until the following server-side environment variables are set:
+The API includes a configurable WhatsApp Cloud API template sender. It does not send anything until the following server-side environment variables are set:
 
-- `WhatsApp__PhoneNumberId`: the Meta WhatsApp Business phone-number ID (not the displayed phone number).
-- `WhatsApp__AccessToken`: a server-side access token with permission to send WhatsApp messages.
-- `WhatsApp__SellerPhoneNumber`: seller's recipient number in international format.
-- `WhatsApp__ApiVersion`: a currently supported Meta Graph API version.
-- `WhatsApp__LanguageCode`: template language code, default `fa`.
-- `WhatsApp__NewOrderTemplate`: approved template name for seller notifications.
-- `WhatsApp__OrderStatusTemplate`: approved template name for customer updates.
+- `WHATSAPP_PHONE_NUMBER_ID`: the Meta WhatsApp Business phone-number ID (not the displayed phone number).
+- `WHATSAPP_ACCESS_TOKEN`: a server-side access token with permission to send WhatsApp messages.
+- `WHATSAPP_SELLER_PHONE_NUMBER`: seller's recipient number in international format.
+- `WHATSAPP_API_VERSION`: a currently supported Meta Graph API version.
+- `WHATSAPP_LANGUAGE_CODE`: template language code, default `fa`.
+- `WHATSAPP_NEW_ORDER_TEMPLATE`: approved template name for seller notifications.
+- `WHATSAPP_ORDER_STATUS_TEMPLATE`: approved template name for customer updates.
 
 Create and get approval for two utility templates in WhatsApp Manager before enabling delivery:
 
@@ -75,4 +90,4 @@ A successful API response means Meta accepted the message request; it is not pro
 
 ## Current implementation boundary
 
-Guest order submission, private image storage, random tracking links, admin review endpoints, basic per-IP order rate limiting, image signature checks, and the configurable WhatsApp sender are implemented. The seller dashboard still uses a bootstrap API key; replace it with proper admin identity and MFA before production. Web Push, delivery webhooks, durable notification retries, malware scanning, and production deployment/testing are not implemented.
+Guest order submission, private image storage, random tracking links, admin review endpoints, basic per-IP order rate limiting, image signature checks, a configurable WhatsApp sender, and Docker Compose services for PostgreSQL/API/web are implemented. The seller dashboard still uses a bootstrap API key; replace it with proper admin identity and MFA before production. Web Push, delivery webhooks, durable notification retries, malware scanning, and production deployment/testing are not implemented.
