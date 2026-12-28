@@ -6,8 +6,8 @@ namespace LinaKids.Api.Services;
 
 public interface IOrderNotifier
 {
-    Task NotifySellerNewOrderAsync(Order order, CancellationToken cancellationToken);
-    Task NotifyCustomerStatusAsync(Order order, CancellationToken cancellationToken);
+    Task<bool> NotifySellerNewOrderAsync(Order order, CancellationToken cancellationToken);
+    Task<bool> NotifyCustomerStatusAsync(Order order, CancellationToken cancellationToken);
 }
 
 public sealed class WhatsAppCloudApiNotifier(
@@ -20,13 +20,13 @@ public sealed class WhatsAppCloudApiNotifier(
     private string ApiVersion => configuration["WhatsApp:ApiVersion"] ?? "v22.0";
     private string Language => configuration["WhatsApp:LanguageCode"] ?? "fa";
 
-    public Task NotifySellerNewOrderAsync(Order order, CancellationToken cancellationToken)
+    public Task<bool> NotifySellerNewOrderAsync(Order order, CancellationToken cancellationToken)
     {
         var seller = configuration["WhatsApp:SellerPhoneNumber"];
         if (string.IsNullOrWhiteSpace(seller))
         {
             logger.LogWarning("WhatsApp seller recipient is not configured. Order {OrderNumber} was saved without a WhatsApp notification.", order.OrderNumber);
-            return Task.CompletedTask;
+            return Task.FromResult(false);
         }
 
         return SendTemplateAsync(seller,
@@ -36,7 +36,7 @@ public sealed class WhatsAppCloudApiNotifier(
             cancellationToken);
     }
 
-    public Task NotifyCustomerStatusAsync(Order order, CancellationToken cancellationToken)
+    public Task<bool> NotifyCustomerStatusAsync(Order order, CancellationToken cancellationToken)
     {
         var status = order.Status switch
         {
@@ -54,7 +54,7 @@ public sealed class WhatsAppCloudApiNotifier(
             cancellationToken);
     }
 
-    private async Task SendTemplateAsync(string recipient, string templateName, IReadOnlyList<string> values, CancellationToken ct)
+    private async Task<bool> SendTemplateAsync(string recipient, string templateName, IReadOnlyList<string> values, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(AccessToken) || string.IsNullOrWhiteSpace(PhoneNumberId))
         {
@@ -97,7 +97,7 @@ public sealed class WhatsAppCloudApiNotifier(
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            logger.LogError(ex, "WhatsApp delivery failed for template {TemplateName}. The order remains saved.", templateName);
+            logger.LogError(ex, "WhatsApp delivery failed for template {TemplateName}. The order remains saved.", templateName);\n            return false;
         }
     }
 
