@@ -112,7 +112,7 @@ export default function AdminPage() {
       </article>)}
       {orders.length === 0 && <p className="note">هنوز سفارشی ثبت نشده است.</p>}
     </section>
-    <section className="card" style={{ marginTop: 22 }}>
+    {authenticated && <section className="card" style={{ marginTop: 22 }}>
       <h2>وضعیت اعلان‌ها ({notifications.length})</h2>
       {notifications.map(n => <article key={n.id} style={{ borderTop: "1px solid #e5e5e5", padding: "12px 0" }}>
         <strong>{n.orderNumber}</strong>
@@ -122,7 +122,7 @@ export default function AdminPage() {
         {n.failedAt && <button className="primary" disabled={busy} onClick={() => retryNotification(n.id)}>تلاش مجدد</button>}
       </article>)}
       {notifications.length === 0 && <p className="note">هنوز اعلانی ثبت نشده است.</p>}
-    </section>
+    </section>}
   </div></main>;
 }
 
