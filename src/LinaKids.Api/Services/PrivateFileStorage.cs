@@ -57,4 +57,14 @@ public sealed class PrivateFileStorage(IConfiguration configuration, IWebHostEnv
             return "image/webp";
         return null;
     }
+
+    public void DeleteIfExists(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name) return;
+        var root = configuration["Storage:PrivatePath"];
+        if (string.IsNullOrWhiteSpace(root))
+            root = Path.Combine(environment.ContentRootPath, "private-uploads");
+        var path = Path.Combine(root, name);
+        if (File.Exists(path)) File.Delete(path);
+    }
 }
