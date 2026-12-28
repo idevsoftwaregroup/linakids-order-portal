@@ -26,6 +26,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connect
 builder.Services.AddSingleton<PrivateFileStorage>();
 builder.Services.AddHttpClient("WhatsApp", client => client.Timeout = TimeSpan.FromSeconds(12));
 builder.Services.AddSingleton<IOrderNotifier, WhatsAppCloudApiNotifier>();
+builder.Services.AddHostedService<NotificationOutboxWorker>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:3000"];
@@ -138,7 +139,6 @@ app.MapPost("/api/orders", async (
     HttpRequest request,
     AppDbContext db,
     PrivateFileStorage storage,
-    IOrderNotifier notifier,
     CancellationToken ct) =>
 {
     if (!request.HasFormContentType) return Results.BadRequest(new { error = "multipart/form-data is required." });
@@ -194,6 +194,7 @@ app.MapPost("/api/orders", async (
     try
     {
         db.Orders.Add(order);
+        db.NotificationOutbox.Add(new NotificationOutbox { OrderId = order.Id, NotificationType = "SellerNewOrder" });
         await db.SaveChangesAsync(ct);
     }
     catch
@@ -203,7 +204,6 @@ app.MapPost("/api/orders", async (
         throw;
     }
 
-    await notifier.NotifySellerNewOrderAsync(order, ct);
     return Results.Created($"/api/orders/track/{token}", new
     {
         orderNumber = order.OrderNumber,
@@ -249,7 +249,7 @@ admin.MapGet("/orders/{id:guid}/images/{kind}", async (Guid id, string kind, App
     return File.Exists(path) ? Results.File(path, contentType) : Results.NotFound();
 });
 
-admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body, AppDbContext db, IOrderNotifier notifier, CancellationToken ct) =>
+admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body, AppDbContext db, CancellationToken ct) =>
 {
     if (body.Status is not ("PaymentApproved" or "PaymentRejected"))
         return Results.BadRequest(new { error = "Status must be PaymentApproved or PaymentRejected." });
@@ -264,8 +264,8 @@ admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body
     order.SellerMessage = body.Message?.Trim();
     order.ReviewedAt = DateTimeOffset.UtcNow;
     order.UpdatedAt = DateTimeOffset.UtcNow;
+    db.NotificationOutbox.Add(new NotificationOutbox { OrderId = order.Id, NotificationType = "CustomerStatus" });
     await db.SaveChangesAsync(ct);
-    await notifier.NotifyCustomerStatusAsync(order, ct);
     return Results.Ok(new { order.OrderNumber, status = order.Status.ToString(), order.SellerMessage });
 });
 
