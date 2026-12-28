@@ -11,7 +11,7 @@ public sealed class PrivateFileStorage(IConfiguration configuration, IWebHostEnv
 
         var configuredRoot = configuration["Storage:PrivatePath"];
         if (string.IsNullOrWhiteSpace(configuredRoot))
-            configuredRoot = Path.Combine("..", "private", "uploads");
+            configuredRoot = Path.Combine("private", "uploads");
         var root = Path.IsPathRooted(configuredRoot)
             ? configuredRoot
             : Path.GetFullPath(configuredRoot, environment.ContentRootPath);
