@@ -100,7 +100,7 @@ app.Use(async (context, next) =>
     var isLogin = context.Request.Path.Equals("/api/admin/session/login", StringComparison.OrdinalIgnoreCase);
     if (isAdminMutation && !isLogin)
     {
-        var origin = context.Request.Headers.Origin.ToString().TrimEnd('/');
+        var origin = context.Request.Headers["Origin"].ToString().TrimEnd('/');
         if (string.IsNullOrWhiteSpace(origin) || !allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
