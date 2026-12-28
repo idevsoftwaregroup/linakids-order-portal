@@ -29,11 +29,13 @@ The API has a configurable WhatsApp Cloud API template sender. It sends a seller
 - File signature checks against JPEG, PNG, and WebP magic bytes.
 - Tracking and admin responses use no-store caching headers.
 - Basic security response headers and HSTS outside Development.
-- Fixed-time comparison for the bootstrap admin API key.
+- Fixed-time comparison for the bootstrap admin login key.
+- Admin session uses an eight-hour HttpOnly, SameSite=Strict cookie; the browser never stores the bootstrap key after login.
+- Admin API routes require cookie authentication; the CORS allow-list is explicit and credentials are enabled only for those origins.
 
 ## Production hardening before launch
 
-- Replace bootstrap admin API-key access with proper admin identity, MFA, and role-based authorization.
+- Replace the single-admin bootstrap login with a full identity provider, MFA, account recovery, and role-based authorization.
 - Add CAPTCHA/anti-bot protection and audit logs.
 - Add phone OTP if customer tracking needs stronger identity binding.
 - Add image decoding limits, malware scanning, backups, and encryption at rest.
