@@ -49,7 +49,7 @@ public sealed class WebPushCustomerNotifier(
         var payload = JsonSerializer.Serialize(new
         {
             title = $"لیناکیدز · {order.OrderNumber}",
-            body = string.IsNullOrWhiteSpace(order.SellerMessage) ? status : $"{status} — {order.SellerMessage}",
+            body = string.IsNullOrWhiteSpace(order.SellerMessage) ? status : $"{status} — {order.SellerMessage[..Math.Min(order.SellerMessage.Length, 180)]}",
             url = $"/track/{Uri.EscapeDataString(protector.Unprotect(subscriptions[0].ProtectedTrackingToken))}"
         });
 
