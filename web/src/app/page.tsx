@@ -16,8 +16,26 @@ export default function Home() {
     const data = new FormData(form);
     try {
       const response = await fetch(`${API}/api/orders`, { method: "POST", body: data });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? payload.title ?? "ثبت سفارش انجام نشد.");
+      const responseText = await response.text();
+      let payload: any = null;
+      if (responseText.trim()) {
+        try {
+          payload = JSON.parse(responseText);
+        } catch {
+          payload = null;
+        }
+      }
+      if (!response.ok) {
+        const detail = payload?.error ?? payload?.title ?? payload?.detail;
+        throw new Error(
+          detail
+            ? `ثبت سفارش انجام نشد (HTTP ${response.status}): ${detail}`
+            : `سرور درخواست ثبت سفارش را نپذیرفت (HTTP ${response.status}). لطفاً تنظیمات اتصال پایگاه داده و گزارش خطای برنامه را بررسی کنید.`
+        );
+      }
+      if (!payload || typeof payload.orderNumber !== "string" || typeof payload.trackingToken !== "string") {
+        throw new Error("پاسخ سرور برای ثبت سفارش معتبر نیست. لطفاً وضعیت سرویس ثبت سفارش را بررسی کنید.");
+      }
       setResult(payload);
       form.reset();
     } catch (e) {
