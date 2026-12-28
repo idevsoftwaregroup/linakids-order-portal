@@ -1,4 +1,7 @@
 using System.Security.Cryptography;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Text;
 using System.Threading.RateLimiting;
 using System.Text.RegularExpressions;
@@ -25,9 +28,33 @@ builder.Services.AddHttpClient("WhatsApp", client => client.Timeout = TimeSpan.F
 builder.Services.AddSingleton<IOrderNotifier, WhatsAppCloudApiNotifier>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
+var allowedOrigins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:3000"];
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-    policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:3000"])
-          .AllowAnyHeader().AllowAnyMethod()));
+    policy.WithOrigins(allowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
+{
+    options.Cookie.Name = "__Host-LinaKids.Admin";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+    options.Cookie.Path = "/";
+    options.Cookie.IsEssential = true;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -53,6 +80,8 @@ app.Use(async (context, next) =>
 });
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
@@ -62,6 +91,38 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "LinaKids.Api" }));
+
+app.MapPost("/api/admin/session/login", async (HttpContext http, LoginRequest body) =>
+{
+    var configuredKey = app.Configuration["Admin:ApiKey"];
+    if (string.IsNullOrWhiteSpace(configuredKey) || string.IsNullOrWhiteSpace(body.ApiKey))
+        return Results.Unauthorized();
+
+    var expected = Encoding.UTF8.GetBytes(configuredKey);
+    var supplied = Encoding.UTF8.GetBytes(body.ApiKey);
+    if (expected.Length != supplied.Length || !CryptographicOperations.FixedTimeEquals(expected, supplied))
+        return Results.Unauthorized();
+
+    var claims = new[] { new Claim(ClaimTypes.NameIdentifier, "seller-admin"), new Claim(ClaimTypes.Name, "LinaKids Seller"), new Claim(ClaimTypes.Role, "Admin") };
+    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+    await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
+        new AuthenticationProperties { IsPersistent = false, AllowRefresh = true, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) });
+    http.Response.Headers["Cache-Control"] = "no-store";
+    return Results.Ok(new { authenticated = true, expiresInHours = 8 });
+}).DisableAntiforgery();
+
+app.MapGet("/api/admin/session", (HttpContext http) =>
+{
+    http.Response.Headers["Cache-Control"] = "no-store";
+    return Results.Ok(new { authenticated = http.User.Identity?.IsAuthenticated == true });
+});
+
+app.MapPost("/api/admin/session/logout", async (HttpContext http) =>
+{
+    await http.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    http.Response.Headers["Cache-Control"] = "no-store";
+    return Results.Ok(new { authenticated = false });
+}).RequireAuthorization();
 
 app.MapPost("/api/orders", async (
     HttpRequest request,
@@ -153,21 +214,7 @@ app.MapGet("/api/orders/track/{token}", async (string token, HttpContext http, A
     return Results.Ok(new { orderNumber = order.OrderNumber, status = order.Status.ToString(), sellerMessage = order.SellerMessage, updatedAt = order.UpdatedAt });
 });
 
-var admin = app.MapGroup("/api/admin").AddEndpointFilter(async (context, next) =>
-{
-    var configuredKey = app.Configuration["Admin:ApiKey"];
-    var suppliedKey = context.HttpContext.Request.Headers["X-Admin-Key"].ToString();
-    if (string.IsNullOrWhiteSpace(configuredKey) || string.IsNullOrWhiteSpace(suppliedKey))
-        return Results.Unauthorized();
-
-    var expected = Encoding.UTF8.GetBytes(configuredKey);
-    var supplied = Encoding.UTF8.GetBytes(suppliedKey);
-    if (expected.Length != supplied.Length || !CryptographicOperations.FixedTimeEquals(expected, supplied))
-        return Results.Unauthorized();
-
-    context.HttpContext.Response.Headers["Cache-Control"] = "no-store";
-    return await next(context);
-});
+var admin = app.MapGroup("/api/admin").RequireAuthorization();
 
 admin.MapGet("/orders", async (AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Orders.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(200)
@@ -222,3 +269,4 @@ static string NormalizeDigits(string value) => string.Concat(value.Select(charac
 app.Run();
 
 record DecisionRequest(string Status, string? Message);
+record LoginRequest(string ApiKey);
