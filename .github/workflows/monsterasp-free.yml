@@ -1,0 +1,123 @@
+name: MonsterASP Free - build, test and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linakids-monsterasp-free
+  cancel-in-progress: false
+
+jobs:
+  build-test-package:
+    name: Build and test single-site package
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: linakids
+          POSTGRES_USER: linakids
+          POSTGRES_PASSWORD: local-dev-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U linakids -d linakids"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__Database: Host=localhost;Port=5432;Database=linakids;Username=linakids;Password=local-dev-only
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore API
+        run: dotnet restore src/LinaKids.Api/LinaKids.Api.csproj -warnaserror:NU1902,NU1903,NU1605
+
+      - name: Build API
+        run: dotnet build src/LinaKids.Api/LinaKids.Api.csproj --configuration Release --no-restore
+
+      - name: Run API tests
+        run: dotnet test tests/LinaKids.Api.Tests/LinaKids.Api.Tests.csproj --configuration Release
+
+      - name: Validate EF Core migrations
+        shell: bash
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.16
+          dotnet ef migrations script --idempotent --project src/LinaKids.Api/LinaKids.Api.csproj --startup-project src/LinaKids.Api/LinaKids.Api.csproj --output /tmp/linakids-migrations.sql
+          test -s /tmp/linakids-migrations.sql
+
+      - name: Build Next.js as static files for the single-site plan
+        working-directory: web
+        env:
+          MONSTERASP_STATIC_EXPORT: "true"
+          NEXT_PUBLIC_API_URL: ""
+        run: |
+          npm install
+          npm run build
+
+      - name: Package static frontend inside ASP.NET website
+        shell: bash
+        run: |
+          test -f web/out/index.html
+          mkdir -p src/LinaKids.Api/wwwroot
+          cp -a web/out/. src/LinaKids.Api/wwwroot/
+
+      - name: Publish ASP.NET Core for MonsterASP (32-bit IIS)
+        run: dotnet publish src/LinaKids.Api/LinaKids.Api.csproj --configuration Release --runtime win-x86 --self-contained false --output ./publish
+
+      - name: Upload deploy package
+        uses: actions/upload-artifact@v4
+        with:
+          name: linakids-monsterasp-publish
+          path: publish/
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    name: Deploy to MonsterASP using WebDeploy
+    needs: build-test-package
+    runs-on: windows-latest
+    env:
+      WEBSITE_NAME: ${{ secrets.WEBSITE_NAME }}
+      SERVER_COMPUTER_NAME: ${{ secrets.SERVER_COMPUTER_NAME }}
+      SERVER_USERNAME: ${{ secrets.SERVER_USERNAME }}
+      SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+    steps:
+      - name: Download deploy package
+        uses: actions/download-artifact@v4
+        with:
+          name: linakids-monsterasp-publish
+          path: publish
+
+      - name: Deploy application
+        if: env.WEBSITE_NAME != '' && env.SERVER_COMPUTER_NAME != '' && env.SERVER_USERNAME != '' && env.SERVER_PASSWORD != ''
+        uses: rasmusbuchholdt/simply-web-deploy@2.1.0
+        with:
+          website-name: ${{ env.WEBSITE_NAME }}
+          server-computer-name: ${{ env.SERVER_COMPUTER_NAME }}
+          server-username: ${{ env.SERVER_USERNAME }}
+          server-password: ${{ env.SERVER_PASSWORD }}
+
+      - name: Explain deployment configuration
+        if: env.WEBSITE_NAME == '' || env.SERVER_COMPUTER_NAME == '' || env.SERVER_USERNAME == '' || env.SERVER_PASSWORD == ''
+        shell: pwsh
+        run: |
+          Write-Host "Build, tests and publish package succeeded."
+          Write-Host "Live deployment was skipped because MonsterASP WebDeploy GitHub Secrets are not configured."
+          Write-Host "Configure WEBSITE_NAME, SERVER_COMPUTER_NAME, SERVER_USERNAME and SERVER_PASSWORD from the MonsterASP Deploy page."
