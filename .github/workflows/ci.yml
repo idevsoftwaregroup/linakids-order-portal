@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: linakids-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   api-build:
     runs-on: ubuntu-latest
@@ -14,7 +18,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet restore src/LinaKids.Api/LinaKids.Api.csproj
+      - run: dotnet restore src/LinaKids.Api/LinaKids.Api.csproj -warnaserror:NU1902,NU1903,NU1605
       - run: dotnet build src/LinaKids.Api/LinaKids.Api.csproj --no-restore
 
   web-build:
@@ -29,3 +33,17 @@ jobs:
           node-version: 22
       - run: npm install
       - run: npm run build
+
+  infra-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose configuration
+        run: docker compose -f infra/docker-compose.yml config --quiet
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          ADMIN_API_KEY: ci-only-admin-key
+      - name: Build API container
+        run: docker build -f src/LinaKids.Api/Dockerfile -t linakids-api:ci src/LinaKids.Api
+      - name: Build web container
+        run: docker build --build-arg NEXT_PUBLIC_API_URL=http://localhost:5080 -f web/Dockerfile -t linakids-web:ci web
