@@ -52,6 +52,27 @@ NEXT_PUBLIC_API_URL=http://localhost:5080 npm run dev
 
 Open http://localhost:3000.
 
+## WhatsApp Cloud API setup
+
+The API now contains a configurable WhatsApp Cloud API template sender. It does not send anything until the following server-side environment variables are set:
+
+- `WhatsApp__PhoneNumberId`: the Meta WhatsApp Business phone-number ID (not the displayed phone number).
+- `WhatsApp__AccessToken`: a server-side access token with permission to send WhatsApp messages.
+- `WhatsApp__SellerPhoneNumber`: seller's recipient number in international format.
+- `WhatsApp__ApiVersion`: a currently supported Meta Graph API version.
+- `WhatsApp__LanguageCode`: template language code, default `fa`.
+- `WhatsApp__NewOrderTemplate`: approved template name for seller notifications.
+- `WhatsApp__OrderStatusTemplate`: approved template name for customer updates.
+
+Create and get approval for two utility templates in WhatsApp Manager before enabling delivery:
+
+1. Seller template `linakids_new_order`: six body text variables, in this order: order number, customer full name, customer phone, claimed amount in Rials, postal code, full address.
+2. Customer template `linakids_order_status`: three body text variables, in this order: order number, Persian status text, seller message.
+
+Template names, parameter counts, language, and order must exactly match the approved templates. Customer phone numbers are normalized for Iranian local numbers beginning with `0` by replacing the leading zero with `98`; international numbers should include their country code. Never put access tokens in frontend variables or source control.
+
+A successful API response means Meta accepted the message request; it is not proof of delivery. Delivery webhooks, durable retries/outbox, and monitoring are still required for production reliability.
+
 ## Current implementation boundary
 
-The initial scaffold includes guest order submission, private image storage, a random tracking link, and admin-protected review endpoints. WhatsApp delivery is intentionally a logging adapter until a WhatsApp Business Platform sender, verified business number, approved templates, and secrets are configured. The seller dashboard and admin login are the next implementation milestone; do not expose the API publicly with only the bootstrap API key.
+Guest order submission, private image storage, random tracking links, admin review endpoints, basic per-IP order rate limiting, image signature checks, and the configurable WhatsApp sender are implemented. The seller dashboard still uses a bootstrap API key; replace it with proper admin identity and MFA before production. Web Push, delivery webhooks, durable notification retries, malware scanning, and production deployment/testing are not implemented.
