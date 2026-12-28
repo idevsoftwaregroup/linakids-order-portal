@@ -31,8 +31,7 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 - The tracking token is random and only its SHA-256 hash is stored. Treat the returned tracking URL as a secret.
 - Uploaded images are stored outside the public web root.
 - Payment is never auto-approved from an uploaded receipt. A seller must verify the actual bank transaction.
-- Never commit real credentials, payment details, customer data, or production uploads.
-- This repository must be Private before real customer data or deployment configuration is introduced.
+- Never commit real credentials, payment details, customer data, or production uploads. Public source code is fine; all production secrets and customer records must remain outside Git.
 
 ## Local setup
 
