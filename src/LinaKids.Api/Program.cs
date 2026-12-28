@@ -24,7 +24,7 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartHeadersLengthLimit = 16 * 1024;
 });
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-var privateDataRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "private"));
+var privateDataRoot = Path.Combine(builder.Environment.ContentRootPath, "private");
 var dataProtectionPath = builder.Configuration["Storage:DataProtectionPath"] ?? Path.Combine(privateDataRoot, "data-protection-keys");
 Directory.CreateDirectory(dataProtectionPath);
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath)).SetApplicationName("LinaKids");
@@ -475,7 +475,7 @@ admin.MapGet("/orders/{id:guid}/images/{kind}", async (Guid id, string kind, App
     if (order is null) return Results.NotFound();
     var fileName = kind == "product" ? order.ProductImagePath : kind == "receipt" ? order.PaymentReceiptPath : null;
     if (fileName is null) return Results.BadRequest();
-    var configuredRoot = config["Storage:PrivatePath"] ?? Path.Combine("..", "private", "uploads");
+    var configuredRoot = config["Storage:PrivatePath"] ?? Path.Combine("private", "uploads");
     var root = Path.IsPathRooted(configuredRoot)
         ? configuredRoot
         : Path.GetFullPath(configuredRoot, app.Environment.ContentRootPath);
