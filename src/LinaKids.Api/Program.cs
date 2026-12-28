@@ -68,6 +68,16 @@ builder.Services.AddRateLimiter(options =>
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
+    options.AddPolicy("admin-login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
 
 var app = builder.Build();
@@ -95,7 +105,7 @@ app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "LinaKids.
 app.MapPost("/api/admin/session/login", async (HttpContext http, LoginRequest body) =>
 {
     var configuredKey = app.Configuration["Admin:ApiKey"];
-    if (string.IsNullOrWhiteSpace(configuredKey) || string.IsNullOrWhiteSpace(body.ApiKey))
+    if (string.IsNullOrWhiteSpace(configuredKey) || configuredKey.Length < 32 || string.IsNullOrWhiteSpace(body.ApiKey))
         return Results.Unauthorized();
 
     var expected = Encoding.UTF8.GetBytes(configuredKey);
@@ -109,7 +119,7 @@ app.MapPost("/api/admin/session/login", async (HttpContext http, LoginRequest bo
         new AuthenticationProperties { IsPersistent = false, AllowRefresh = true, ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) });
     http.Response.Headers["Cache-Control"] = "no-store";
     return Results.Ok(new { authenticated = true, expiresInHours = 8 });
-}).DisableAntiforgery();
+}).DisableAntiforgery().RequireRateLimiting("admin-login");
 
 app.MapGet("/api/admin/session", (HttpContext http) =>
 {
