@@ -9,6 +9,7 @@ using LinaKids.Api.Data;
 using LinaKids.Api.Models;
 using LinaKids.Api.Services;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
@@ -146,6 +147,7 @@ app.MapPost("/api/webhooks/whatsapp", async (
     HttpContext http,
     IConfiguration config,
     ILoggerFactory loggerFactory,
+    AppDbContext db,
     CancellationToken ct) =>
 {
     const long maxPayloadBytes = 1_048_576;
@@ -191,12 +193,47 @@ app.MapPost("/api/webhooks/whatsapp", async (
                         var recipient = status.TryGetProperty("recipient_id", out var recipientElement) ? recipientElement.GetString() : null;
                         logger.LogInformation("WhatsApp delivery callback: message {MessageId}, status {Status}, recipient ending {LastFour}.",
                             messageId, state, recipient is { Length: > 4 } ? recipient[^4..] : "****");
+                        if (!string.IsNullOrWhiteSpace(messageId) && !string.IsNullOrWhiteSpace(state))
+                        {
+                            var exists = await db.WhatsAppDeliveryStatuses.AnyAsync(
+                                x => x.ProviderMessageId == messageId && x.Status == state, ct);
+                            if (!exists)
+                            {
+                                DateTimeOffset? providerTime = null;
+                                if (status.TryGetProperty("timestamp", out var timestampElement) &&
+                                    long.TryParse(timestampElement.GetString(), out var unixSeconds))
+                                    providerTime = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+
+                                string? errorCode = null;
+                                string? errorTitle = null;
+                                if (status.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Array &&
+                                    errors.GetArrayLength() > 0)
+                                {
+                                    var firstError = errors[0];
+                                    if (firstError.TryGetProperty("code", out var codeElement))
+                                        errorCode = codeElement.ToString();
+                                    if (firstError.TryGetProperty("title", out var titleElement))
+                                        errorTitle = titleElement.GetString();
+                                }
+
+                                db.WhatsAppDeliveryStatuses.Add(new WhatsAppDeliveryStatus
+                                {
+                                    ProviderMessageId = messageId,
+                                    Status = state,
+                                    RecipientLastFour = recipient is { Length: > 4 } ? recipient[^4..] : recipient,
+                                    ProviderTimestamp = providerTime,
+                                    ErrorCode = errorCode,
+                                    ErrorTitle = errorTitle
+                                });
+                            }
+                        }
                         statusCount++;
                     }
                 }
             }
         }
 
+        await db.SaveChangesAsync(ct);
         logger.LogInformation("Accepted verified WhatsApp webhook with {StatusCount} delivery status updates.", statusCount);
         return Results.Ok(new { received = true });
     }
@@ -318,6 +355,50 @@ app.MapPost("/api/orders", async (
     .DisableAntiforgery()
     .RequireRateLimiting("order-submit");
 
+app.MapGet("/api/push/public-key", (IConfiguration config) =>
+{
+    var key = config["WebPush:PublicKey"];
+    return string.IsNullOrWhiteSpace(key)
+        ? Results.NotFound(new { enabled = false })
+        : Results.Ok(new { enabled = true, publicKey = key });
+});
+
+app.MapPost("/api/orders/track/{token}/push-subscription", async (
+    string token,
+    PushSubscriptionRequest body,
+    AppDbContext db,
+    IDataProtectionProvider protectionProvider,
+    HttpContext http,
+    CancellationToken ct) =>
+{
+    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+    var order = await db.Orders.SingleOrDefaultAsync(x => x.TrackingTokenHash == hash, ct);
+    if (order is null) return Results.NotFound();
+    if (!Uri.TryCreate(body.Endpoint, UriKind.Absolute, out var endpoint) ||
+        (endpoint.Scheme != Uri.UriSchemeHttps && !(http.Request.IsHttps == false && endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp)) ||
+        endpoint.Host.Length > 253 ||
+        string.IsNullOrWhiteSpace(body.Keys?.P256dh) || body.Keys.P256dh.Length > 256 ||
+        string.IsNullOrWhiteSpace(body.Keys.Auth) || body.Keys.Auth.Length > 128)
+        return Results.BadRequest(new { error = "Invalid push subscription." });
+
+    var subscription = await db.WebPushSubscriptions.SingleOrDefaultAsync(x => x.Endpoint == body.Endpoint, ct);
+    if (subscription is null)
+    {
+        subscription = new WebPushSubscription { OrderId = order.Id, Endpoint = body.Endpoint };
+        db.WebPushSubscriptions.Add(subscription);
+    }
+    else if (subscription.OrderId != order.Id)
+    {
+        return Results.Conflict(new { error = "This browser subscription is already linked to another order." });
+    }
+
+    subscription.P256dh = body.Keys.P256dh;
+    subscription.Auth = body.Keys.Auth;
+    subscription.ProtectedTrackingToken = protectionProvider.CreateProtector("LinaKids.TrackingToken.v1").Protect(token);
+    await db.SaveChangesAsync(ct);
+    return Results.Created("/api/push/subscriptions", new { subscribed = true });
+}).DisableAntiforgery();
+
 app.MapGet("/api/orders/track/{token}", async (string token, HttpContext http, AppDbContext db, CancellationToken ct) =>
 {
     http.Response.Headers["Cache-Control"] = "no-store";
@@ -332,6 +413,12 @@ var admin = app.MapGroup("/api/admin").RequireAuthorization();
 admin.MapGet("/orders", async (AppDbContext db, CancellationToken ct) =>
     Results.Ok(await db.Orders.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(200)
         .Select(x => new { x.Id, x.OrderNumber, x.CustomerFirstName, x.CustomerLastName, x.Phone, x.Address, x.PostalCode, x.ClaimedAmountRial, x.Status, x.CreatedAt, x.SellerMessage })
+        .ToListAsync(ct)));
+
+admin.MapGet("/delivery-statuses", async (AppDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.WhatsAppDeliveryStatuses.AsNoTracking()
+        .OrderByDescending(x => x.ReceivedAt).Take(200)
+        .Select(x => new { x.ProviderMessageId, x.Status, x.RecipientLastFour, x.ProviderTimestamp, x.ErrorCode, x.ErrorTitle, x.ReceivedAt })
         .ToListAsync(ct)));
 
 admin.MapGet("/notifications", async (AppDbContext db, CancellationToken ct) =>
@@ -397,6 +484,7 @@ admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body
     order.ReviewedAt = DateTimeOffset.UtcNow;
     order.UpdatedAt = DateTimeOffset.UtcNow;
     db.NotificationOutbox.Add(new NotificationOutbox { OrderId = order.Id, NotificationType = "CustomerStatus" });
+    db.NotificationOutbox.Add(new NotificationOutbox { OrderId = order.Id, NotificationType = "CustomerPush" });
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { order.OrderNumber, status = order.Status.ToString(), order.SellerMessage });
 });
@@ -412,3 +500,5 @@ app.Run();
 
 record DecisionRequest(string Status, string? Message);
 record LoginRequest(string ApiKey);
+record PushSubscriptionRequest(string Endpoint, PushSubscriptionKeys Keys);
+record PushSubscriptionKeys(string P256dh, string Auth);
