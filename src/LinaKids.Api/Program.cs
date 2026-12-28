@@ -1,24 +1,59 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.RateLimiting;
 using LinaKids.Api.Data;
 using LinaKids.Api.Models;
 using LinaKids.Api.Services;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var connectionString = builder.Configuration.GetConnectionString("Database")
-    ?? "Host=localhost;Port=5432;Database=linakids;Username=linakids;Password=local-dev-only";
+    ?? throw new InvalidOperationException("ConnectionStrings:Database must be configured.");
+
+builder.Services.Configure<FormOptions>(options =>
+{
+    options.MultipartBodyLengthLimit = 17 * 1024 * 1024;
+    options.ValueLengthLimit = 16 * 1024;
+    options.MultipartHeadersLengthLimit = 16 * 1024;
+});
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddSingleton<PrivateFileStorage>();
-builder.Services.AddSingleton<IOrderNotifier, LoggingOrderNotifier>();
+builder.Services.AddHttpClient("WhatsApp", client => client.Timeout = TimeSpan.FromSeconds(12));
+builder.Services.AddSingleton<IOrderNotifier, WhatsAppCloudApiNotifier>();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:3000"])
           .AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("order-submit", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(10),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.TryAdd("Referrer-Policy", "no-referrer");
+    context.Response.Headers.TryAdd("X-Frame-Options", "DENY");
+    await next();
+});
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseCors();
+app.UseRateLimiter();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -60,7 +95,12 @@ app.MapPost("/api/orders", async (
     try
     {
         productPath = await storage.SaveImageAsync(product, ct);
-        receiptPath = await storage.SaveImageAsync(receipt, ct);
+        try { receiptPath = await storage.SaveImageAsync(receipt, ct); }
+        catch
+        {
+            storage.DeleteIfExists(productPath);
+            throw;
+        }
     }
     catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
 
@@ -79,10 +119,19 @@ app.MapPost("/api/orders", async (
         PaymentReceiptPath = receiptPath
     };
 
-    db.Orders.Add(order);
-    await db.SaveChangesAsync(ct);
-    await notifier.NotifySellerNewOrderAsync(order, ct);
+    try
+    {
+        db.Orders.Add(order);
+        await db.SaveChangesAsync(ct);
+    }
+    catch
+    {
+        storage.DeleteIfExists(productPath);
+        storage.DeleteIfExists(receiptPath);
+        throw;
+    }
 
+    await notifier.NotifySellerNewOrderAsync(order, ct);
     return Results.Created($"/api/orders/track/{token}", new
     {
         orderNumber = order.OrderNumber,
@@ -90,10 +139,13 @@ app.MapPost("/api/orders", async (
         status = order.Status.ToString(),
         message = "Your order was received. Payment is pending manual verification."
     });
-}).DisableAntiforgery();
+})
+    .DisableAntiforgery()
+    .RequireRateLimiting("order-submit");
 
-app.MapGet("/api/orders/track/{token}", async (string token, AppDbContext db, CancellationToken ct) =>
+app.MapGet("/api/orders/track/{token}", async (string token, HttpContext http, AppDbContext db, CancellationToken ct) =>
 {
+    http.Response.Headers.CacheControl = "no-store";
     var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
     var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TrackingTokenHash == hash, ct);
     if (order is null) return Results.NotFound(new { error = "Order not found." });
@@ -104,9 +156,15 @@ var admin = app.MapGroup("/api/admin").AddEndpointFilter(async (context, next) =
 {
     var configuredKey = app.Configuration["Admin:ApiKey"];
     var suppliedKey = context.HttpContext.Request.Headers["X-Admin-Key"].ToString();
-    if (string.IsNullOrWhiteSpace(configuredKey) || !CryptographicOperations.FixedTimeEquals(
-        Encoding.UTF8.GetBytes(configuredKey), Encoding.UTF8.GetBytes(suppliedKey)))
+    if (string.IsNullOrWhiteSpace(configuredKey) || string.IsNullOrWhiteSpace(suppliedKey))
         return Results.Unauthorized();
+
+    var expected = Encoding.UTF8.GetBytes(configuredKey);
+    var supplied = Encoding.UTF8.GetBytes(suppliedKey);
+    if (expected.Length != supplied.Length || !CryptographicOperations.FixedTimeEquals(expected, supplied))
+        return Results.Unauthorized();
+
+    context.HttpContext.Response.Headers.CacheControl = "no-store";
     return await next(context);
 });
 
