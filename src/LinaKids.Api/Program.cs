@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading.RateLimiting;
+using System.Text.RegularExpressions;
 using LinaKids.Api.Data;
 using LinaKids.Api.Models;
 using LinaKids.Api.Services;
@@ -75,13 +76,13 @@ app.MapPost("/api/orders", async (
 
     var first = Value("firstName");
     var last = Value("lastName");
-    var phone = Value("phone");
+    var phone = NormalizeDigits(Value("phone"));
     var address = Value("address");
-    var postal = Value("postalCode");
-    var amountText = Value("claimedAmountRial");
+    var postal = NormalizeDigits(Value("postalCode"));
+    var amountText = NormalizeDigits(Value("claimedAmountRial"));
 
     if (first.Length is < 2 or > 80 || last.Length is < 2 or > 100 ||
-        phone.Length is < 8 or > 24 || address.Length is < 8 or > 1000 ||
+        phone.Length is < 8 or > 24 || !Regex.IsMatch(phone, @"^\\+?[0-9][0-9\\s()\\-]{6,22}$") || address.Length is < 8 or > 1000 ||
         postal.Length is < 5 or > 20 || !long.TryParse(amountText, out var amount) || amount <= 0)
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["form"] = ["Please provide valid customer details and a positive amount in Rials."] });
 
@@ -207,3 +208,10 @@ admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body
 app.Run();
 
 record DecisionRequest(string Status, string? Message);
+
+static string NormalizeDigits(string value) => string.Concat(value.Select(character => character switch
+{
+    >= '۰' and <= '۹' => (char)('0' + character - '۰'),
+    >= '٠' and <= '٩' => (char)('0' + character - '٠'),
+    _ => character
+}));
