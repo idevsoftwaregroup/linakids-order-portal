@@ -19,10 +19,11 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 
 ## Current integration status
 
-- Order submission, PostgreSQL persistence, private image storage, private tracking token, and admin review API are scaffolded.
-- The admin dashboard is scaffolded and uses an API key header. Replace this bootstrap mechanism with proper admin authentication and MFA before production.
-- WhatsApp and Web Push delivery are not connected yet. The current notifier logs events; WhatsApp Business Platform credentials, approved templates, and delivery/retry handling must be configured in a later integration step.
-- The application has not yet been deployed or production-tested.
+- Guest order submission, PostgreSQL persistence, private image storage, private tracking token, and manual admin review API are implemented.
+- Uploads are limited to JPEG/PNG/WebP signatures and 8 MB per image; order submission has a basic per-IP rate limit.
+- The admin dashboard uses a bootstrap API key header. Replace this with proper admin authentication and MFA before production.
+- A configurable WhatsApp Cloud API template sender is implemented. It remains inactive until Meta credentials, a seller recipient, and approved templates are configured. Delivery webhooks and durable retries are not implemented.
+- Web Push is not implemented. The application has not been deployed or production-tested.
 
 ## Security notes
 
@@ -31,6 +32,7 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 - Uploaded images are stored outside the public web root.
 - Payment is never auto-approved from an uploaded receipt. A seller must verify the actual bank transaction.
 - Never commit real credentials, payment details, customer data, or production uploads.
+- This repository must be Private before real customer data or deployment configuration is introduced.
 
 ## Local setup
 
