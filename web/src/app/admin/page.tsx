@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080";
+type Notification = { id: string; orderNumber: string; notificationType: string; attempts: number; lastError?: string | null; createdAt: string; nextAttemptAt: string; sentAt?: string | null; failedAt?: string | null };
 type Order = {
   id: string; orderNumber: string; customerFirstName: string; customerLastName: string;
   phone: string; address: string; postalCode: string; claimedAmountRial: number;
@@ -12,6 +13,7 @@ type Order = {
 export default function AdminPage() {
   const [key, setKey] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,9 +45,13 @@ export default function AdminPage() {
   async function loadOrders() {
     setBusy(true); setError("");
     try {
-      const r = await fetch(`${API}/api/admin/orders`, { credentials: "include", cache: "no-store" });
-      if (!r.ok) throw new Error(r.status === 401 ? "کلید مدیر معتبر نیست یا در سرور تنظیم نشده است." : "دریافت سفارش‌ها ناموفق بود.");
-      setOrders(await r.json());
+      const [ordersResponse, notificationsResponse] = await Promise.all([
+        fetch(`${API}/api/admin/orders`, { credentials: "include", cache: "no-store" }),
+        fetch(`${API}/api/admin/notifications`, { credentials: "include", cache: "no-store" })
+      ]);
+      if (!ordersResponse.ok || !notificationsResponse.ok) throw new Error("دریافت اطلاعات پنل ناموفق بود؛ ممکن است نشست مدیر منقضی شده باشد.");
+      setOrders(await ordersResponse.json());
+      setNotifications(await notificationsResponse.json());
     } catch (e) { setError(e instanceof Error ? e.message : "خطای نامشخص"); }
     finally { setBusy(false); }
   }
@@ -62,6 +68,16 @@ export default function AdminPage() {
       });
       if (!r.ok) throw new Error((await r.json()).error ?? "ثبت تصمیم ناموفق بود.");
       setMessage(""); setSelected(null); await loadOrders();
+    } catch (e) { setError(e instanceof Error ? e.message : "خطای نامشخص"); }
+    finally { setBusy(false); }
+  }
+
+  async function retryNotification(id: string) {
+    setBusy(true); setError("");
+    try {
+      const r = await fetch(`${API}/api/admin/notifications/${id}/retry`, { method: "POST", credentials: "include" });
+      if (!r.ok) throw new Error("ثبت درخواست ارسال مجدد ناموفق بود.");
+      await loadOrders();
     } catch (e) { setError(e instanceof Error ? e.message : "خطای نامشخص"); }
     finally { setBusy(false); }
   }
