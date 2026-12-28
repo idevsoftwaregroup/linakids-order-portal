@@ -22,7 +22,7 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 - Guest order submission, PostgreSQL persistence, private image storage, private tracking token, and manual admin review API are implemented.
 - Uploads are limited to JPEG/PNG/WebP signatures and 8 MB per image; order submission has a basic per-IP rate limit.
 - The admin dashboard exchanges a bootstrap key for an eight-hour HttpOnly, SameSite=Strict cookie session. Full identity-provider integration and MFA remain future production hardening.
-- A configurable WhatsApp Cloud API template sender and PostgreSQL transactional outbox with exponential retries are implemented. Delivery remains inactive until Meta credentials, a seller recipient, and approved templates are configured. A signature-validated Meta webhook receiver logs delivery callbacks; persistent delivery-status history is still outstanding. The dashboard exposes failed outbox rows and manual retry.
+- A configurable WhatsApp Cloud API template sender and PostgreSQL transactional outbox with exponential retries are implemented. Delivery remains inactive until Meta credentials, a seller recipient, and approved templates are configured. A signature-validated Meta webhook receiver persists sent/delivered/read/failed callbacks and the admin dashboard displays delivery history. Customers can opt into Web Push from their private tracking page; push subscriptions are protected with persistent Data Protection keys.
 - Web Push is not implemented. The application has not been deployed or production-tested.
 
 ## Security notes
