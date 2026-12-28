@@ -195,16 +195,20 @@ app.MapPost("/api/webhooks/whatsapp", async (
                             messageId, state, recipient is { Length: > 4 } ? recipient[^4..] : "****");
                         if (!string.IsNullOrWhiteSpace(messageId) && !string.IsNullOrWhiteSpace(state))
                         {
+                            var exists = await db.WhatsAppDeliveryStatuses.AnyAsync(
+                                x => x.ProviderMessageId == messageId && x.Status == state, ct);
+                            if (!exists)
                             {
                                 DateTimeOffset? providerTime = null;
                                 if (status.TryGetProperty("timestamp", out var timestampElement) &&
-                                    long.TryParse(timestampElement.GetString(), out var unixSeconds))
+                                    long.TryParse(timestampElement.GetString(), out var unixSeconds) &&
+                                    unixSeconds >= 0 && unixSeconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds())
                                     providerTime = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
 
                                 string? errorCode = null;
                                 string? errorTitle = null;
                                 if (status.TryGetProperty("errors", out var errors) && errors.ValueKind == System.Text.Json.JsonValueKind.Array &&
-                                    errors.GetArrayLength() > 0)
+                                    errors.GetArrayLength() > 0 && errors[0].ValueKind == System.Text.Json.JsonValueKind.Object)
                                 {
                                     var firstError = errors[0];
                                     if (firstError.TryGetProperty("code", out var codeElement))
