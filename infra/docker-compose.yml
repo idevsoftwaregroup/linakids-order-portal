@@ -25,6 +25,12 @@ services:
       ConnectionStrings__Database: Host=db;Port=5432;Database=linakids;Username=linakids;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       Admin__ApiKey: ${ADMIN_API_KEY:?Set ADMIN_API_KEY in .env}
       Storage__PrivatePath: /data/private-uploads
+      Storage__DataProtectionPath: /data/data-protection-keys
+      WebPush__PublicKey: ${WEBPUSH_PUBLIC_KEY:-}
+      WebPush__PrivateKey: ${WEBPUSH_PRIVATE_KEY:-}
+      WebPush__Subject: ${WEBPUSH_SUBJECT:-mailto:admin@linakids.example}
+      Meta__AppSecret: ${META_APP_SECRET:-}
+      Meta__WebhookVerifyToken: ${META_WEBHOOK_VERIFY_TOKEN:-}
       Cors__Origins__0: ${WEB_ORIGIN:-http://localhost:3000}
       WhatsApp__ApiVersion: ${WHATSAPP_API_VERSION:-v22.0}
       WhatsApp__PhoneNumberId: ${WHATSAPP_PHONE_NUMBER_ID:-}
@@ -37,6 +43,7 @@ services:
       - "5080:8080"
     volumes:
       - linakids-uploads:/data/private-uploads
+      - linakids-dpkeys:/data/data-protection-keys
     depends_on:
       db:
         condition: service_healthy
