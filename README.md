@@ -22,8 +22,10 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 - Guest order submission, PostgreSQL persistence, private image storage, private tracking token, and manual admin review API are implemented.
 - Uploads are limited to JPEG/PNG/WebP signatures and 8 MB per image; order submission has a basic per-IP rate limit.
 - The admin dashboard exchanges a bootstrap key for an eight-hour HttpOnly, SameSite=Strict cookie session. Full identity-provider integration and MFA remain future production hardening.
-- A configurable WhatsApp Cloud API template sender and PostgreSQL transactional outbox with exponential retries are implemented. Delivery remains inactive until Meta credentials, a seller recipient, and approved templates are configured. A signature-validated Meta webhook receiver persists sent/delivered/read/failed callbacks and the admin dashboard displays delivery history. Customers can opt into Web Push from their private tracking page; push subscriptions are protected with persistent Data Protection keys.
-- Web Push is not implemented. The application has not been deployed or production-tested.
+- A configurable WhatsApp Cloud API template sender and PostgreSQL transactional outbox with exponential retries are implemented. Delivery remains inactive until Meta credentials, a seller recipient, and approved templates are configured.
+- The signature-validated Meta webhook persists sent/delivered/read/failed callbacks, and the admin dashboard displays delivery history.
+- Customers can opt into Web Push from their private tracking page. Push subscriptions are associated with the order's hashed tracking token; Data Protection keys must be persisted across container restarts.
+- The application has not been deployed or production-tested. A successful CI run and end-to-end validation are required before production use.
 
 ## Security notes
 
@@ -31,6 +33,8 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 - The tracking token is random and only its SHA-256 hash is stored. Treat the returned tracking URL as a secret.
 - Uploaded images are stored outside the public web root.
 - Payment is never auto-approved from an uploaded receipt. A seller must verify the actual bank transaction.
+- Notification delivery is asynchronous and at-least-once. A provider may accept a message immediately before the worker crashes, which can cause a duplicate retry.
+- The admin bootstrap-key session is an interim control, not a substitute for production identity management and MFA.
 - Never commit real credentials, payment details, customer data, or production uploads. Public source code is fine; all production secrets and customer records must remain outside Git.
 
 ## Local setup
