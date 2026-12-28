@@ -488,7 +488,8 @@ admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body
     order.ReviewedAt = DateTimeOffset.UtcNow;
     order.UpdatedAt = DateTimeOffset.UtcNow;
     db.NotificationOutbox.Add(new NotificationOutbox { OrderId = order.Id, NotificationType = "CustomerStatus" });
-    db.NotificationOutbox.Add(new NotificationOutbox { OrderId = order.Id, NotificationType = "CustomerPush" });
+    if (await db.WebPushSubscriptions.AnyAsync(x => x.OrderId == order.Id, ct))
+        db.NotificationOutbox.Add(new NotificationOutbox { OrderId = order.Id, NotificationType = "CustomerPush" });
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { order.OrderNumber, status = order.Status.ToString(), order.SellerMessage });
 });
