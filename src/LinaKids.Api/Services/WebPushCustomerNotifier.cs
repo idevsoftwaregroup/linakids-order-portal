@@ -2,6 +2,7 @@ using System.Text.Json;
 using LinaKids.Api.Data;
 using LinaKids.Api.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
 using WebPush;
 
 namespace LinaKids.Api.Services;
