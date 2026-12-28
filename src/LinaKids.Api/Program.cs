@@ -377,7 +377,7 @@ app.MapPost("/api/orders/track/{token}/push-subscription", async (
     if (!Uri.TryCreate(body.Endpoint, UriKind.Absolute, out var endpoint) ||
         (endpoint.Scheme != Uri.UriSchemeHttps && !(http.Request.IsHttps == false && endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp)) ||
         endpoint.Host.Length > 253 ||
-        string.IsNullOrWhiteSpace(body.Keys?.P256dh) || body.Keys.P256dh.Length > 256 ||
+        body.Keys is null || string.IsNullOrWhiteSpace(body.Keys.P256dh) || body.Keys.P256dh.Length > 256 ||
         string.IsNullOrWhiteSpace(body.Keys.Auth) || body.Keys.Auth.Length > 128)
         return Results.BadRequest(new { error = "Invalid push subscription." });
 
@@ -500,5 +500,5 @@ app.Run();
 
 record DecisionRequest(string Status, string? Message);
 record LoginRequest(string ApiKey);
-record PushSubscriptionRequest(string Endpoint, PushSubscriptionKeys Keys);
+record PushSubscriptionRequest(string Endpoint, PushSubscriptionKeys? Keys);
 record PushSubscriptionKeys(string P256dh, string Auth);
