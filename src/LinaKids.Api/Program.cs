@@ -24,7 +24,8 @@ builder.Services.Configure<FormOptions>(options =>
     options.MultipartHeadersLengthLimit = 16 * 1024;
 });
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-var dataProtectionPath = builder.Configuration["Storage:DataProtectionPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "data-protection-keys");
+var privateDataRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "..", "private"));
+var dataProtectionPath = builder.Configuration["Storage:DataProtectionPath"] ?? Path.Combine(privateDataRoot, "data-protection-keys");
 Directory.CreateDirectory(dataProtectionPath);
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(dataProtectionPath)).SetApplicationName("LinaKids");
 builder.Services.AddScoped<ICustomerPushNotifier, WebPushCustomerNotifier>();
@@ -87,6 +88,15 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Optional one-time schema initialization for hosts without server-side CLI access.
+// Set Database__MigrateOnStartup=true for the first deployment, then disable it after verification.
+if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await db.Database.MigrateAsync();
+}
 app.Use(async (context, next) =>
 {
     context.Response.Headers.TryAdd("X-Content-Type-Options", "nosniff");
