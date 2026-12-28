@@ -41,6 +41,6 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 
 See [docs/setup.md](docs/setup.md).
 
-## Hosting preview
+## MonsterASP Free hosting
 
-For the free MonsterASP.NET split-site deployment (Next.js frontend, ASP.NET Core API, and PostgreSQL), see [docs/monsterasp-deploy.md](docs/monsterasp-deploy.md). This is a preview-only setup; free-plan background workers are not continuously available.
+For the one-website/one-database MonsterASP Free deployment, see [docs/monsterasp-deploy.md](docs/monsterasp-deploy.md). The frontend is statically exported and served by the ASP.NET Core website; the API uses the same origin. GitHub Actions builds, tests and publishes through WebDeploy when its four MonsterASP repository secrets are configured. Free hosting remains a preview/testing environment; background workers can pause after 30 minutes of inactivity.
