@@ -9,9 +9,12 @@ public sealed class PrivateFileStorage(IConfiguration configuration, IWebHostEnv
         if (file.Length is <= 0 or > MaxBytes)
             throw new InvalidOperationException("Each image must be between 1 byte and 8 MB.");
 
-        var root = configuration["Storage:PrivatePath"];
-        if (string.IsNullOrWhiteSpace(root))
-            root = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "private", "uploads"));
+        var configuredRoot = configuration["Storage:PrivatePath"];
+        if (string.IsNullOrWhiteSpace(configuredRoot))
+            configuredRoot = Path.Combine("..", "private", "uploads");
+        var root = Path.IsPathRooted(configuredRoot)
+            ? configuredRoot
+            : Path.GetFullPath(configuredRoot, environment.ContentRootPath);
 
         var header = new byte[12];
         await using var input = file.OpenReadStream();
@@ -61,9 +64,12 @@ public sealed class PrivateFileStorage(IConfiguration configuration, IWebHostEnv
     public void DeleteIfExists(string name)
     {
         if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name) return;
-        var root = configuration["Storage:PrivatePath"];
-        if (string.IsNullOrWhiteSpace(root))
-            root = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "private", "uploads"));
+        var configuredRoot = configuration["Storage:PrivatePath"];
+        if (string.IsNullOrWhiteSpace(configuredRoot))
+            configuredRoot = Path.Combine("..", "private", "uploads");
+        var root = Path.IsPathRooted(configuredRoot)
+            ? configuredRoot
+            : Path.GetFullPath(configuredRoot, environment.ContentRootPath);
         var path = Path.Combine(root, name);
         if (File.Exists(path)) File.Delete(path);
     }
