@@ -117,11 +117,21 @@ export default function AdminPage() {
       {orders.length === 0 && <p className="note">هنوز سفارشی ثبت نشده است.</p>}
     </section>
     {authenticated && <section className="card" style={{ marginTop: 22 }}>
-      <h2>وضعیت اعلان‌ها ({notifications.length})</h2>
+      <h2>وضعیت تحویل WhatsApp ({deliveryStatuses.length})</h2>
+      {deliveryStatuses.map(d => <article key={d.providerMessageId + d.status} style={{ borderTop: "1px solid #e5e5e5", padding: "12px 0" }}>
+        <strong>{deliveryFa(d.status)}</strong>
+        <p className="note">شناسه پیام: {d.providerMessageId}</p>
+        <p className="note">شماره مقصد: {d.recipientLastFour ? "•••• " + d.recipientLastFour : "نامشخص"} · {d.providerTimestamp ? new Date(d.providerTimestamp).toLocaleString("fa-IR") : new Date(d.receivedAt).toLocaleString("fa-IR")}</p>
+        {d.errorCode && <p className="error">{d.errorCode}: {d.errorTitle}</p>}
+      </article>)}
+      {deliveryStatuses.length === 0 && <p className="note">هنوز Callback تحویلی از Meta دریافت نشده است.</p>}
+    </section>}
+    {authenticated && <section className="card" style={{ marginTop: 22 }}>
+      <h2>صف اعلان‌ها ({notifications.length})</h2>
       {notifications.map(n => <article key={n.id} style={{ borderTop: "1px solid #e5e5e5", padding: "12px 0" }}>
         <strong>{n.orderNumber}</strong>
-        <p className="note">{n.notificationType === "SellerNewOrder" ? "اعلان سفارش جدید به فروشنده" : "اعلان وضعیت به مشتری"}</p>
-        <p className="note">{n.sentAt ? "پذیرفته‌شده توسط WhatsApp" : n.failedAt ? "ارسال ناموفق پس از پایان تلاش‌ها" : `در صف ارسال · تلاش‌ها: ${n.attempts}`}</p>
+        <p className="note">{n.notificationType === "SellerNewOrder" ? "اعلان سفارش جدید به فروشنده" : n.notificationType === "CustomerPush" ? "اعلان مرورگری مشتری" : "اعلان وضعیت WhatsApp به مشتری"}</p>
+        <p className="note">{n.sentAt ? (n.notificationType === "CustomerPush" ? "ارسال Push پذیرفته شد" : "پذیرفته‌شده توسط WhatsApp") : n.failedAt ? "ارسال ناموفق پس از پایان تلاش‌ها" : `در صف ارسال · تلاش‌ها: ${n.attempts}`}</p>
         {n.lastError && <p className="error">{n.lastError}</p>}
         {n.failedAt && <button className="primary" disabled={busy} onClick={() => retryNotification(n.id)}>تلاش مجدد</button>}
       </article>)}
