@@ -43,6 +43,7 @@ public sealed class AppDbContextModelSnapshot : ModelSnapshot
             b.Property<string>("Endpoint").IsRequired().HasMaxLength(2048).HasColumnType("character varying(2048)");
             b.Property<DateTimeOffset?>("LastUsedAt").HasColumnType("timestamp with time zone");
             b.Property<string>("P256dh").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("ProtectedTrackingToken").IsRequired().HasColumnType("text");
             b.Property<Guid>("OrderId").HasColumnType("uuid");
             b.HasKey("Id");
             b.HasIndex("Endpoint").IsUnique();
