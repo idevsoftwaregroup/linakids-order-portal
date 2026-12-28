@@ -1,0 +1,151 @@
+using System.Security.Cryptography;
+using System.Text;
+using LinaKids.Api.Data;
+using LinaKids.Api.Models;
+using LinaKids.Api.Services;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("Database")
+    ?? "Host=localhost;Port=5432;Database=linakids;Username=linakids;Password=local-dev-only";
+builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
+builder.Services.AddSingleton<PrivateFileStorage>();
+builder.Services.AddSingleton<IOrderNotifier, LoggingOrderNotifier>();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen();
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? ["http://localhost:3000"])
+          .AllowAnyHeader().AllowAnyMethod()));
+
+var app = builder.Build();
+app.UseCors();
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
+}
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok", service = "LinaKids.Api" }));
+
+app.MapPost("/api/orders", async (
+    HttpRequest request,
+    AppDbContext db,
+    PrivateFileStorage storage,
+    IOrderNotifier notifier,
+    CancellationToken ct) =>
+{
+    if (!request.HasFormContentType) return Results.BadRequest(new { error = "multipart/form-data is required." });
+    var form = await request.ReadFormAsync(ct);
+    string Value(string key) => form[key].ToString().Trim();
+
+    var first = Value("firstName");
+    var last = Value("lastName");
+    var phone = Value("phone");
+    var address = Value("address");
+    var postal = Value("postalCode");
+    var amountText = Value("claimedAmountRial");
+
+    if (first.Length is < 2 or > 80 || last.Length is < 2 or > 100 ||
+        phone.Length is < 8 or > 24 || address.Length is < 8 or > 1000 ||
+        postal.Length is < 5 or > 20 || !long.TryParse(amountText, out var amount) || amount <= 0)
+        return Results.ValidationProblem(new Dictionary<string, string[]> { ["form"] = ["Please provide valid customer details and a positive amount in Rials."] });
+
+    var product = form.Files.GetFile("productImage");
+    var receipt = form.Files.GetFile("paymentReceipt");
+    if (product is null || receipt is null)
+        return Results.BadRequest(new { error = "Both productImage and paymentReceipt are required." });
+
+    string productPath;
+    string receiptPath;
+    try
+    {
+        productPath = await storage.SaveImageAsync(product, ct);
+        receiptPath = await storage.SaveImageAsync(receipt, ct);
+    }
+    catch (InvalidOperationException ex) { return Results.BadRequest(new { error = ex.Message }); }
+
+    var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+    var order = new Order
+    {
+        OrderNumber = $"LK-{DateTime.UtcNow:yyMMdd}-{RandomNumberGenerator.GetInt32(100000, 999999)}",
+        TrackingTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant(),
+        CustomerFirstName = first,
+        CustomerLastName = last,
+        Phone = phone,
+        Address = address,
+        PostalCode = postal,
+        ClaimedAmountRial = amount,
+        ProductImagePath = productPath,
+        PaymentReceiptPath = receiptPath
+    };
+
+    db.Orders.Add(order);
+    await db.SaveChangesAsync(ct);
+    await notifier.NotifySellerNewOrderAsync(order, ct);
+
+    return Results.Created($"/api/orders/track/{token}", new
+    {
+        orderNumber = order.OrderNumber,
+        trackingToken = token,
+        status = order.Status.ToString(),
+        message = "Your order was received. Payment is pending manual verification."
+    });
+}).DisableAntiforgery();
+
+app.MapGet("/api/orders/track/{token}", async (string token, AppDbContext db, CancellationToken ct) =>
+{
+    var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
+    var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TrackingTokenHash == hash, ct);
+    if (order is null) return Results.NotFound(new { error = "Order not found." });
+    return Results.Ok(new { orderNumber = order.OrderNumber, status = order.Status.ToString(), sellerMessage = order.SellerMessage, updatedAt = order.UpdatedAt });
+});
+
+var admin = app.MapGroup("/api/admin").AddEndpointFilter(async (context, next) =>
+{
+    var configuredKey = app.Configuration["Admin:ApiKey"];
+    var suppliedKey = context.HttpContext.Request.Headers["X-Admin-Key"].ToString();
+    if (string.IsNullOrWhiteSpace(configuredKey) || !CryptographicOperations.FixedTimeEquals(
+        Encoding.UTF8.GetBytes(configuredKey), Encoding.UTF8.GetBytes(suppliedKey)))
+        return Results.Unauthorized();
+    return await next(context);
+});
+
+admin.MapGet("/orders", async (AppDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.Orders.AsNoTracking().OrderByDescending(x => x.CreatedAt).Take(200)
+        .Select(x => new { x.Id, x.OrderNumber, x.CustomerFirstName, x.CustomerLastName, x.Phone, x.Address, x.PostalCode, x.ClaimedAmountRial, x.Status, x.CreatedAt, x.SellerMessage })
+        .ToListAsync(ct)));
+
+admin.MapGet("/orders/{id:guid}/images/{kind}", async (Guid id, string kind, AppDbContext db, IConfiguration config, CancellationToken ct) =>
+{
+    var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (order is null) return Results.NotFound();
+    var fileName = kind == "product" ? order.ProductImagePath : kind == "receipt" ? order.PaymentReceiptPath : null;
+    if (fileName is null) return Results.BadRequest();
+    var root = config["Storage:PrivatePath"] ?? Path.Combine(app.Environment.ContentRootPath, "private-uploads");
+    var path = Path.Combine(root, fileName);
+    return File.Exists(path) ? Results.File(path, "application/octet-stream") : Results.NotFound();
+});
+
+admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body, AppDbContext db, IOrderNotifier notifier, CancellationToken ct) =>
+{
+    if (body.Status is not ("PaymentApproved" or "PaymentRejected"))
+        return Results.BadRequest(new { error = "Status must be PaymentApproved or PaymentRejected." });
+    if (body.Message?.Length > 2000) return Results.BadRequest(new { error = "Message is too long." });
+
+    var order = await db.Orders.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (order is null) return Results.NotFound();
+    if (order.Status != OrderStatus.PendingReview)
+        return Results.Conflict(new { error = "This order has already been reviewed." });
+
+    order.Status = body.Status == "PaymentApproved" ? OrderStatus.PaymentApproved : OrderStatus.PaymentRejected;
+    order.SellerMessage = body.Message?.Trim();
+    order.ReviewedAt = DateTimeOffset.UtcNow;
+    order.UpdatedAt = DateTimeOffset.UtcNow;
+    await db.SaveChangesAsync(ct);
+    await notifier.NotifyCustomerStatusAsync(order, ct);
+    return Results.Ok(new { order.OrderNumber, status = order.Status.ToString(), order.SellerMessage });
+});
+
+app.Run();
+
+record DecisionRequest(string Status, string? Message);
