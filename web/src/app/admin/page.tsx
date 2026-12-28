@@ -1,0 +1,74 @@
+"use client";
+
+import { useState } from "react";
+
+const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080";
+type Order = {
+  id: string; orderNumber: string; customerFirstName: string; customerLastName: string;
+  phone: string; address: string; postalCode: string; claimedAmountRial: number;
+  status: string; createdAt: string; sellerMessage?: string | null;
+};
+
+export default function AdminPage() {
+  const [key, setKey] = useState("");
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+
+  async function loadOrders() {
+    setBusy(true); setError("");
+    try {
+      const r = await fetch(`${API}/api/admin/orders`, { headers: { "X-Admin-Key": key } });
+      if (!r.ok) throw new Error(r.status === 401 ? "کلید مدیر معتبر نیست یا در سرور تنظیم نشده است." : "دریافت سفارش‌ها ناموفق بود.");
+      setOrders(await r.json());
+    } catch (e) { setError(e instanceof Error ? e.message : "خطای نامشخص"); }
+    finally { setBusy(false); }
+  }
+
+  async function decide(id: string, status: "PaymentApproved" | "PaymentRejected") {
+    const order = orders.find(x => x.id === id);
+    if (!order) return;
+    setBusy(true); setError("");
+    try {
+      const r = await fetch(`${API}/api/admin/orders/${id}/decision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        body: JSON.stringify({ status, message })
+      });
+      if (!r.ok) throw new Error((await r.json()).error ?? "ثبت تصمیم ناموفق بود.");
+      setMessage(""); setSelected(null); await loadOrders();
+    } catch (e) { setError(e instanceof Error ? e.message : "خطای نامشخص"); }
+    finally { setBusy(false); }
+  }
+
+  async function openImage(id: string, kind: "product" | "receipt") {
+    const r = await fetch(`${API}/api/admin/orders/${id}/images/${kind}`, { headers: { "X-Admin-Key": key } });
+    if (!r.ok) { setError("دریافت تصویر ناموفق بود."); return; }
+    const url = URL.createObjectURL(await r.blob());
+    window.open(url, "_blank", "noopener,noreferrer");
+  }
+
+  return <main className="page"><div className="shell"><header className="brand"><h1>LinaKids</h1><p>پنل مدیریت سفارش‌ها</p></header>
+    <section className="card"><h2>ورود مدیر</h2><div className="field"><label htmlFor="adminKey">کلید دسترسی مدیر</label><input id="adminKey" type="password" value={key} onChange={e => setKey(e.target.value)} autoComplete="off" /></div><button className="primary" disabled={!key || busy} onClick={loadOrders}>{busy ? "در حال دریافت..." : "مشاهده سفارش‌ها"}</button></section>
+    {error && <p className="error">{error}</p>}
+    <section style={{ marginTop: 22 }}><h2>سفارش‌های اخیر ({orders.length})</h2>
+      {orders.map(o => <article className="card" key={o.id} style={{ marginBottom: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><strong>{o.orderNumber}</strong><span className="note">{statusFa(o.status)}</span></div>
+        <p>{o.customerFirstName} {o.customerLastName} · {o.phone}</p>
+        <p className="note">{o.address} · کدپستی: {o.postalCode}</p>
+        <p><strong>{o.claimedAmountRial.toLocaleString("fa-IR")} ریال</strong></p>
+        <div className="grid"><button className="primary" onClick={() => openImage(o.id, "product")}>مشاهده عکس محصول</button><button className="primary" onClick={() => openImage(o.id, "receipt")}>مشاهده رسید پرداخت</button></div>
+        {o.status === "PendingReview" && <><div className="field"><label htmlFor={`message-${o.id}`}>پیام برای مشتری (اختیاری)</label><textarea id={`message-${o.id}`} rows={2} value={selected === o.id ? message : ""} onFocus={() => setSelected(o.id)} onChange={e => { setSelected(o.id); setMessage(e.target.value); }} placeholder="مثلاً پرداخت شما تأیید شد؛ سفارش به‌زودی ارسال می‌شود."/></div><div className="grid"><button className="primary" disabled={busy} onClick={() => decide(o.id, "PaymentApproved")}>تأیید پرداخت</button><button className="primary" disabled={busy} style={{ background: "#9f354b" }} onClick={() => decide(o.id, "PaymentRejected")}>رد پرداخت</button></div></>}
+        {o.sellerMessage && <p className="note">پیام ثبت‌شده: {o.sellerMessage}</p>}
+      </article>)}
+      {orders.length === 0 && <p className="note">برای نمایش سفارش‌ها، کلید مدیر را وارد و روی «مشاهده سفارش‌ها» بزنید.</p>}
+    </section>
+  </div></main>;
+}
+
+function statusFa(status: string) {
+  const map: Record<string, string> = { PendingReview: "در انتظار بررسی", PaymentApproved: "پرداخت تأیید شد", PaymentRejected: "پرداخت رد شد", Processing: "در حال آماده‌سازی", Shipped: "ارسال شد", Completed: "تکمیل شد" };
+  return map[status] ?? status;
+}
