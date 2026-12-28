@@ -7,6 +7,7 @@ namespace LinaKids.Api.Services;
 public sealed class NotificationOutboxWorker(
     IServiceScopeFactory scopeFactory,
     IOrderNotifier notifier,
+    ICustomerPushNotifier pushNotifier,
     ILogger<NotificationOutboxWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
@@ -55,6 +56,7 @@ public sealed class NotificationOutboxWorker(
                 {
                     "SellerNewOrder" => await notifier.NotifySellerNewOrderAsync(item.Order, ct),
                     "CustomerStatus" => await notifier.NotifyCustomerStatusAsync(item.Order, ct),
+                    "CustomerPush" => await pushNotifier.NotifyStatusAsync(item.Order, ct),
                     _ => throw new InvalidOperationException($"Unknown notification type: {item.NotificationType}")
                 };
             }
