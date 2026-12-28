@@ -31,6 +31,8 @@ public sealed class AppDbContextModelSnapshot : ModelSnapshot
             b.HasIndex("OrderId");
             b.HasIndex("SentAt", "FailedAt", "NextAttemptAt");
             b.ToTable("NotificationOutbox");
+            b.HasOne("LinaKids.Api.Models.Order", "Order").WithMany().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+            b.Navigation("Order");
         });
 
         modelBuilder.Entity("LinaKids.Api.Models.Order", b =>
