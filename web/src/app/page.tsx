@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080";
+const API = process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === "development" ? "http://localhost:5080" : "");
 
 export default function Home() {
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export default function Home() {
     } finally { setBusy(false); }
   }
 
-  if (result) return <main className="page"><div className="shell"><header className="brand"><h1>LinaKids</h1><p>ثبت سفارش شما دریافت شد 🌸</p></header><section className="card"><div className="success"><h2>سفارش با موفقیت ثبت شد</h2><p>کد سفارش: <strong>{result.orderNumber}</strong></p><p>پرداخت شما پس از بررسی فروشنده تأیید خواهد شد.</p></div><div className="field"><label>لینک امن پیگیری سفارش</label><input readOnly value={`${location.origin}/track/${result.trackingToken}`} onFocus={e => e.currentTarget.select()} /></div><p className="note">این لینک را نگه دارید. هر فردی که به آن دسترسی داشته باشد می‌تواند وضعیت سفارش را ببیند؛ آن را عمومی منتشر نکنید.</p><button className="primary" onClick={() => navigator.clipboard.writeText(`${location.origin}/track/${result.trackingToken}`)}>کپی لینک پیگیری</button></section></div></main>;
+  if (result) return <main className="page"><div className="shell"><header className="brand"><h1>LinaKids</h1><p>ثبت سفارش شما دریافت شد 🌸</p></header><section className="card"><div className="success"><h2>سفارش با موفقیت ثبت شد</h2><p>کد سفارش: <strong>{result.orderNumber}</strong></p><p>پرداخت شما پس از بررسی فروشنده تأیید خواهد شد.</p></div><div className="field"><label>لینک امن پیگیری سفارش</label><input readOnly value={`${location.origin}/track/?token=${encodeURIComponent(result.trackingToken)}`} onFocus={e => e.currentTarget.select()} /></div><p className="note">این لینک را نگه دارید. هر فردی که به آن دسترسی داشته باشد می‌تواند وضعیت سفارش را ببیند؛ آن را عمومی منتشر نکنید.</p><button className="primary" onClick={() => navigator.clipboard.writeText(`${location.origin}/track/?token=${encodeURIComponent(result.trackingToken)}`)}>کپی لینک پیگیری</button></section></div></main>;
 
   return <main className="page"><div className="shell"><header className="brand"><h1>LinaKids</h1><p>فرم ثبت سفارش و ارسال رسید پرداخت</p></header><form className="card" onSubmit={submit}><h2>اطلاعات سفارش</h2><p className="note">لطفاً تصویر محصولی را که از اینستاگرام انتخاب کرده‌اید و تصویر رسید پرداخت را بارگذاری کنید.</p>
     <div className="field"><label htmlFor="productImage">عکس محصول *</label><input id="productImage" name="productImage" type="file" accept="image/jpeg,image/png,image/webp" required /></div>
