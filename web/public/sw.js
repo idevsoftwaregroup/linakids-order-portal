@@ -4,8 +4,6 @@ self.addEventListener("push", event => {
   const title = payload.title || "لیناکیدز";
   const options = {
     body: payload.body || "وضعیت سفارش شما به‌روزرسانی شد.",
-    icon: "/icon-192.png",
-    badge: "/icon-192.png",
     data: { url: payload.url || "/" },
     dir: "rtl",
     lang: "fa",
