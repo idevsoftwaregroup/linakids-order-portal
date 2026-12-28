@@ -25,8 +25,8 @@ public sealed class WebPushCustomerNotifier(
         var subject = configuration["WebPush:Subject"] ?? "mailto:admin@linakids.example";
         if (string.IsNullOrWhiteSpace(publicKey) || string.IsNullOrWhiteSpace(privateKey))
         {
-            logger.LogWarning("Web Push VAPID keys are not configured; push delivery is disabled.");
-            return true;
+            logger.LogWarning("Web Push VAPID keys are not configured; customer push cannot be sent.");
+            return false;
         }
 
         var subscriptions = await db.WebPushSubscriptions
