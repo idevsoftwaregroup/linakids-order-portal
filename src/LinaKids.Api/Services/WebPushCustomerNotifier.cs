@@ -14,7 +14,8 @@ public interface ICustomerPushNotifier
 public sealed class WebPushCustomerNotifier(
     AppDbContext db,
     IConfiguration configuration,
-    ILogger<WebPushCustomerNotifier> logger) : ICustomerPushNotifier
+    ILogger<WebPushCustomerNotifier> logger,
+    IDataProtectionProvider protectionProvider) : ICustomerPushNotifier
 {
     public async Task<bool> NotifyStatusAsync(Order order, CancellationToken cancellationToken)
     {
@@ -43,11 +44,12 @@ public sealed class WebPushCustomerNotifier(
             OrderStatus.Completed => "سفارش تکمیل شد",
             _ => "وضعیت سفارش به‌روزرسانی شد"
         };
+        var protector = protectionProvider.CreateProtector("LinaKids.TrackingToken.v1");
         var payload = JsonSerializer.Serialize(new
         {
             title = $"لیناکیدز · {order.OrderNumber}",
             body = string.IsNullOrWhiteSpace(order.SellerMessage) ? status : $"{status} — {order.SellerMessage}",
-            url = $"/track/{Uri.EscapeDataString(order.TrackingTokenHash)}"
+            url = $"/track/{Uri.EscapeDataString(protector.Unprotect(subscriptions[0].ProtectedTrackingToken))}"
         });
 
         var allAccepted = true;
@@ -57,7 +59,7 @@ public sealed class WebPushCustomerNotifier(
             {
                 await client.SendNotificationAsync(
                     new WebPush.PushSubscription(subscription.Endpoint, subscription.P256dh, subscription.Auth),
-                    payload, vapid, cancellationToken);
+                    payload, vapid);
                 subscription.LastUsedAt = DateTimeOffset.UtcNow;
             }
             catch (WebPushException ex) when ((int)ex.StatusCode is 404 or 410)
