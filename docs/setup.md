@@ -19,9 +19,11 @@ From the repository root:
 docker compose -f infra/docker-compose.yml up -d db
 ```
 
-5. Create and apply the initial EF Core migration before starting the API:
+5. Create and apply the initial EF Core migration before starting the API. Set the same connection string as the Compose database first.
 
+Bash:
 ```bash
+export ConnectionStrings__Database="Host=localhost;Port=5432;Database=linakids;Username=linakids;Password=YOUR_POSTGRES_PASSWORD"
 cd src/LinaKids.Api
 dotnet tool install --global dotnet-ef
 dotnet ef migrations add InitialCreate
@@ -29,7 +31,17 @@ dotnet ef database update
 cd ../..
 ```
 
-For the migration command, make sure `ConnectionStrings__Database` points to the same database and credentials in `.env`. Do not commit generated secrets.
+PowerShell:
+```powershell
+$env:ConnectionStrings__Database = "Host=localhost;Port=5432;Database=linakids;Username=linakids;Password=YOUR_POSTGRES_PASSWORD"
+Set-Location src/LinaKids.Api
+dotnet tool install --global dotnet-ef
+dotnet ef migrations add InitialCreate
+dotnet ef database update
+Set-Location ../..
+```
+
+Do not commit generated secrets. Commit the generated migration files so future deployments can reproduce the schema.
 
 6. Build and start the full stack:
 
