@@ -21,6 +21,7 @@ public sealed class AddPushAndDeliveryStatuses : Migration
                 Endpoint = table.Column<string>(type: "character varying(2048)", maxLength: 2048, nullable: false),
                 P256dh = table.Column<string>(type: "character varying(256)", maxLength: 256, nullable: false),
                 Auth = table.Column<string>(type: "character varying(128)", maxLength: 128, nullable: false),
+                ProtectedTrackingToken = table.Column<string>(type: "text", nullable: false),
                 CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                 LastUsedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
             },
