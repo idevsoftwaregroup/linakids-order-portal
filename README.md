@@ -40,3 +40,7 @@ A guest-order workflow for purchases that start on Instagram. Instagram remains 
 ## Local setup
 
 See [docs/setup.md](docs/setup.md).
+
+## Hosting preview
+
+For the free MonsterASP.NET split-site deployment (Next.js frontend, ASP.NET Core API, and PostgreSQL), see [docs/monsterasp-deploy.md](docs/monsterasp-deploy.md). This is a preview-only setup; free-plan background workers are not continuously available.
