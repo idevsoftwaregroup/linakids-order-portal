@@ -98,7 +98,8 @@ public sealed class WhatsAppCloudApiNotifier(
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            logger.LogError(ex, "WhatsApp delivery failed for template {TemplateName}. The order remains saved.", templateName);\n            return false;
+            logger.LogError(ex, "WhatsApp delivery failed for template {TemplateName}. The order remains saved.", templateName);
+            return false;
         }
     }
 
