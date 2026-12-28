@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080";
 type Order = {
@@ -16,11 +16,12 @@ export default function AdminPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
 
-  async function loadOrders() {
+  useEffect(() => {\n    fetch(`${API}/api/admin/session`, { credentials: "include", cache: "no-store" })\n      .then(r => r.ok ? r.json() : { authenticated: false })\n      .then(data => { if (data.authenticated) { setAuthenticated(true); void loadOrders(); } })\n      .catch(() => setAuthenticated(false));\n  }, []);\n\n  async function login() {\n    setBusy(true); setError("");\n    try {\n      const r = await fetch(`${API}/api/admin/session/login`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey: key }) });\n      if (!r.ok) throw new Error("کلید مدیر معتبر نیست یا ورود انجام نشد.");\n      setAuthenticated(true); setKey(""); await loadOrders();\n    } catch (e) { setError(e instanceof Error ? e.message : "ورود ناموفق بود."); }\n    finally { setBusy(false); }\n  }\n\n  async function logout() {\n    await fetch(`${API}/api/admin/session/logout`, { method: "POST", credentials: "include" });\n    setAuthenticated(false); setOrders([]); setMessage("");\n  }\n\n  async function loadOrders() {
     setBusy(true); setError("");
     try {
-      const r = await fetch(`${API}/api/admin/orders`, { headers: { "X-Admin-Key": key } });
+      const r = await fetch(`${API}/api/admin/orders`, { credentials: "include", cache: "no-store" });
       if (!r.ok) throw new Error(r.status === 401 ? "کلید مدیر معتبر نیست یا در سرور تنظیم نشده است." : "دریافت سفارش‌ها ناموفق بود.");
       setOrders(await r.json());
     } catch (e) { setError(e instanceof Error ? e.message : "خطای نامشخص"); }
@@ -34,7 +35,7 @@ export default function AdminPage() {
     try {
       const r = await fetch(`${API}/api/admin/orders/${id}/decision`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Admin-Key": key },
+        credentials: "include", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, message })
       });
       if (!r.ok) throw new Error((await r.json()).error ?? "ثبت تصمیم ناموفق بود.");
@@ -47,7 +48,7 @@ export default function AdminPage() {
     const preview = window.open("about:blank", "_blank");
     if (!preview) { setError("مرورگر اجازه باز کردن پنجره جدید را نداد."); return; }
     try {
-      const r = await fetch(`${API}/api/admin/orders/${id}/images/${kind}`, { headers: { "X-Admin-Key": key } });
+      const r = await fetch(`${API}/api/admin/orders/${id}/images/${kind}`, { credentials: "include" });
       if (!r.ok) { preview.close(); setError("دریافت تصویر ناموفق بود."); return; }
       const url = URL.createObjectURL(await r.blob());
       preview.location.href = url;
@@ -59,9 +60,9 @@ export default function AdminPage() {
   }
 
   return <main className="page"><div className="shell"><header className="brand"><h1>LinaKids</h1><p>پنل مدیریت سفارش‌ها</p></header>
-    <section className="card"><h2>ورود مدیر</h2><div className="field"><label htmlFor="adminKey">کلید دسترسی مدیر</label><input id="adminKey" type="password" value={key} onChange={e => setKey(e.target.value)} autoComplete="off" /></div><button className="primary" disabled={!key || busy} onClick={loadOrders}>{busy ? "در حال دریافت..." : "مشاهده سفارش‌ها"}</button></section>
+    <section className="card"><h2>{authenticated ? "نشست مدیر فعال است" : "ورود مدیر"}</h2>{!authenticated ? <><div className="field"><label htmlFor="adminKey">کلید دسترسی مدیر</label><input id="adminKey" type="password" value={key} onChange={e => setKey(e.target.value)} autoComplete="current-password" /></div><button className="primary" disabled={!key || busy} onClick={login}>{busy ? "در حال ورود..." : "ورود و مشاهده سفارش‌ها"}</button></> : <button className="primary" onClick={logout}>خروج امن</button>}</section>
     {error && <p className="error">{error}</p>}
-    <section style={{ marginTop: 22 }}><h2>سفارش‌های اخیر ({orders.length})</h2>
+    {authenticated && <section style={{ marginTop: 22 }}><h2>سفارش‌های اخیر ({orders.length})</h2>
       {orders.map(o => <article className="card" key={o.id} style={{ marginBottom: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}><strong>{o.orderNumber}</strong><span className="note">{statusFa(o.status)}</span></div>
         <p>{o.customerFirstName} {o.customerLastName} · {o.phone}</p>
