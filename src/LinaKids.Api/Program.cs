@@ -145,7 +145,7 @@ app.MapPost("/api/orders", async (
 
 app.MapGet("/api/orders/track/{token}", async (string token, HttpContext http, AppDbContext db, CancellationToken ct) =>
 {
-    http.Response.Headers.CacheControl = "no-store";
+    http.Response.Headers["Cache-Control"] = "no-store";
     var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token))).ToLowerInvariant();
     var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.TrackingTokenHash == hash, ct);
     if (order is null) return Results.NotFound(new { error = "Order not found." });
@@ -164,7 +164,7 @@ var admin = app.MapGroup("/api/admin").AddEndpointFilter(async (context, next) =
     if (expected.Length != supplied.Length || !CryptographicOperations.FixedTimeEquals(expected, supplied))
         return Results.Unauthorized();
 
-    context.HttpContext.Response.Headers.CacheControl = "no-store";
+    context.HttpContext.Response.Headers["Cache-Control"] = "no-store";
     return await next(context);
 });
 
