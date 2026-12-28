@@ -20,7 +20,7 @@ Images are written to a private directory and are not served as static files. Ad
 
 ## Notifications
 
-The API has a configurable WhatsApp Cloud API template sender. It sends a seller template on order creation and a customer template after manual payment review. Both templates must be approved in WhatsApp Manager and their language/variable order must match the configured payload. Without credentials, notification attempts are logged and orders remain saved. API acceptance is not a delivery receipt; delivery webhooks, durable retries, and an outbox table are still needed.
+Order creation and status changes enqueue notifications in the same database transaction using a PostgreSQL outbox. A background worker sends approved WhatsApp Cloud API templates and retries failures with exponential backoff (up to 10 attempts). Both templates must be approved in WhatsApp Manager and their language/variable order must match the configured payload. API acceptance is not a delivery receipt; delivery webhooks and operator visibility into exhausted messages remain outstanding. Run a single API worker until distributed outbox claiming is implemented.
 
 ## Security controls implemented
 
