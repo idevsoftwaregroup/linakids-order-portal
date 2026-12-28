@@ -73,7 +73,7 @@ Optional integration variables (leave unset until configured with Meta/VAPID cre
 
 The UI and API share the same origin, so no public API URL or CORS cross-origin configuration is needed. The configured origin is still used by the API's admin-mutation Origin check.
 
-The application stores uploads outside `wwwroot` in `private-uploads` and Data Protection keys in `../private/data-protection-keys` by default. Keep these folders out of the public static web root. Do not add customer uploads, database credentials, or API keys to Git.
+The application stores uploads in `private/uploads` and Data Protection keys in `private/data-protection-keys` under the application content root. Both folders are outside `wwwroot` and are not served as static files. Keep these folders out of the public static web root. Do not add customer uploads, database credentials, or API keys to Git.
 
 Restart the website after setting variables. On the first successful start, the API applies EF Core migrations. Verify the tables in the database, then set `Database__MigrateOnStartup=false` and restart again.
 
