@@ -115,7 +115,7 @@ export default function AdminPage() {
         {o.sellerMessage && <p className="note">پیام ثبت‌شده: {o.sellerMessage}</p>}
       </article>)}
       {orders.length === 0 && <p className="note">هنوز سفارشی ثبت نشده است.</p>}
-    </section>
+    </section>}
     {authenticated && <section className="card" style={{ marginTop: 22 }}>
       <h2>وضعیت تحویل WhatsApp ({deliveryStatuses.length})</h2>
       {deliveryStatuses.map(d => <article key={d.providerMessageId + d.status} style={{ borderTop: "1px solid #e5e5e5", padding: "12px 0" }}>
