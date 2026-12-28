@@ -82,7 +82,7 @@ app.MapPost("/api/orders", async (
     var amountText = NormalizeDigits(Value("claimedAmountRial"));
 
     if (first.Length is < 2 or > 80 || last.Length is < 2 or > 100 ||
-        phone.Length is < 8 or > 24 || !Regex.IsMatch(phone, @"^\\+?[0-9][0-9\\s()\\-]{6,22}$") || address.Length is < 8 or > 1000 ||
+        phone.Length is < 8 or > 24 || !Regex.IsMatch(phone, @"^\+?[0-9][0-9\s()-]{6,22}$") || address.Length is < 8 or > 1000 ||
         postal.Length is < 5 or > 20 || !long.TryParse(amountText, out var amount) || amount <= 0)
         return Results.ValidationProblem(new Dictionary<string, string[]> { ["form"] = ["Please provide valid customer details and a positive amount in Rials."] });
 
