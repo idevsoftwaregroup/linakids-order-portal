@@ -377,8 +377,10 @@ app.MapPost("/api/orders/track/{token}/push-subscription", async (
     var order = await db.Orders.SingleOrDefaultAsync(x => x.TrackingTokenHash == hash, ct);
     if (order is null) return Results.NotFound();
     if (!Uri.TryCreate(body.Endpoint, UriKind.Absolute, out var endpoint) ||
-        (endpoint.Scheme != Uri.UriSchemeHttps && !(http.Request.IsHttps == false && endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp)) ||
-        endpoint.Host.Length > 253 || body.Endpoint.Length > 2048 ||
+        endpoint.UserInfo.Length > 0 || body.Endpoint.Length > 2048 ||
+        !(endpoint.Scheme == Uri.UriSchemeHttps && endpoint.Port == 443 && IsAllowedPushEndpointHost(endpoint.IdnHost)) &&
+        !(http.Request.IsHttps == false && endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp) ||
+        endpoint.Host.Length > 253 ||
         body.Keys is null || string.IsNullOrWhiteSpace(body.Keys.P256dh) || body.Keys.P256dh.Length > 256 ||
         string.IsNullOrWhiteSpace(body.Keys.Auth) || body.Keys.Auth.Length > 128)
         return Results.BadRequest(new { error = "Invalid push subscription." });
@@ -490,6 +492,16 @@ admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body
     await db.SaveChangesAsync(ct);
     return Results.Ok(new { order.OrderNumber, status = order.Status.ToString(), order.SellerMessage });
 });
+
+static bool IsAllowedPushEndpointHost(string host)
+{
+    host = host.ToLowerInvariant();
+    return host == "fcm.googleapis.com" ||
+        host == "updates.push.services.mozilla.com" ||
+        host.EndsWith(".push.services.mozilla.com", StringComparison.Ordinal) ||
+        host == "web.push.apple.com" ||
+        host.EndsWith(".notify.windows.com", StringComparison.Ordinal);
+}
 
 static string NormalizeDigits(string value) => string.Concat(value.Select(character => character switch
 {
