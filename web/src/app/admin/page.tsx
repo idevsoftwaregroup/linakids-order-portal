@@ -39,7 +39,7 @@ export default function AdminPage() {
 
   async function logout() {
     await fetch(`${API}/api/admin/session/logout`, { method: "POST", credentials: "include" });
-    setAuthenticated(false); setOrders([]); setMessage("");
+    setAuthenticated(false); setOrders([]); setNotifications([]); setMessage("");
   }
 
   async function loadOrders() {
