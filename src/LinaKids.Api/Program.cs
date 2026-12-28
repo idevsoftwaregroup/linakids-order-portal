@@ -97,7 +97,7 @@ app.Use(async (context, next) =>
         !HttpMethods.IsGet(context.Request.Method) &&
         !HttpMethods.IsHead(context.Request.Method) &&
         !HttpMethods.IsOptions(context.Request.Method);
-    var isLogin = context.Request.Path.Equals("/api/admin/session/login", StringComparison.OrdinalIgnoreCase);
+    var isLogin = context.Request.Path == "/api/admin/session/login";
     if (isAdminMutation && !isLogin)
     {
         var origin = context.Request.Headers["Origin"].ToString().TrimEnd('/');
