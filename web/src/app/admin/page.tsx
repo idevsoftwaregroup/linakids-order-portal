@@ -44,10 +44,18 @@ export default function AdminPage() {
   }
 
   async function openImage(id: string, kind: "product" | "receipt") {
-    const r = await fetch(`${API}/api/admin/orders/${id}/images/${kind}`, { headers: { "X-Admin-Key": key } });
-    if (!r.ok) { setError("دریافت تصویر ناموفق بود."); return; }
-    const url = URL.createObjectURL(await r.blob());
-    window.open(url, "_blank", "noopener,noreferrer");
+    const preview = window.open("about:blank", "_blank");
+    if (!preview) { setError("مرورگر اجازه باز کردن پنجره جدید را نداد."); return; }
+    try {
+      const r = await fetch(`${API}/api/admin/orders/${id}/images/${kind}`, { headers: { "X-Admin-Key": key } });
+      if (!r.ok) { preview.close(); setError("دریافت تصویر ناموفق بود."); return; }
+      const url = URL.createObjectURL(await r.blob());
+      preview.location.href = url;
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      preview.close();
+      setError("ارتباط با سرور برای دریافت تصویر برقرار نشد.");
+    }
   }
 
   return <main className="page"><div className="shell"><header className="brand"><h1>LinaKids</h1><p>پنل مدیریت سفارش‌ها</p></header>
