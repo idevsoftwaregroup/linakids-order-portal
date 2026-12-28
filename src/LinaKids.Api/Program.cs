@@ -205,13 +205,13 @@ admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body
     return Results.Ok(new { order.OrderNumber, status = order.Status.ToString(), order.SellerMessage });
 });
 
-app.Run();
-
-record DecisionRequest(string Status, string? Message);
-
 static string NormalizeDigits(string value) => string.Concat(value.Select(character => character switch
 {
     >= '۰' and <= '۹' => (char)('0' + character - '۰'),
     >= '٠' and <= '٩' => (char)('0' + character - '٠'),
     _ => character
 }));
+
+app.Run();
+
+record DecisionRequest(string Status, string? Message);
