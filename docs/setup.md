@@ -79,7 +79,7 @@ npm run dev
 
 ## WhatsApp Cloud API setup
 
-The API includes a configurable WhatsApp Cloud API template sender. It does not send anything until the following server-side environment variables are set:
+Generate a VAPID key pair once (for example with `npx web-push generate-vapid-keys`) and set `WEBPUSH_PUBLIC_KEY` and `WEBPUSH_PRIVATE_KEY` in the server `.env`. Never expose the private key to the browser or commit it. The customer tracking page displays an opt-in button; push requires HTTPS (except localhost development). Browser subscriptions are bound to the private order token, whose protected copy is encrypted by ASP.NET Core Data Protection. Keep the `linakids-dpkeys` Docker volume backed up; losing it invalidates protected tokens stored for push subscriptions.\n\nThe API includes a configurable WhatsApp Cloud API template sender. It does not send anything until the following server-side environment variables are set:
 
 - `WHATSAPP_PHONE_NUMBER_ID`: the Meta WhatsApp Business phone-number ID (not the displayed phone number).
 - `WHATSAPP_ACCESS_TOKEN`: a server-side access token with permission to send WhatsApp messages.
