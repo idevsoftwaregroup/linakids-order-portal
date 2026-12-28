@@ -110,7 +110,18 @@ export default function AdminPage() {
         {o.status === "PendingReview" && <><div className="field"><label htmlFor={`message-${o.id}`}>پیام برای مشتری (اختیاری)</label><textarea id={`message-${o.id}`} rows={2} value={selected === o.id ? message : ""} onFocus={() => setSelected(o.id)} onChange={e => { setSelected(o.id); setMessage(e.target.value); }} placeholder="مثلاً پرداخت شما تأیید شد؛ سفارش به‌زودی ارسال می‌شود."/></div><div className="grid"><button className="primary" disabled={busy} onClick={() => decide(o.id, "PaymentApproved")}>تأیید پرداخت</button><button className="primary" disabled={busy} style={{ background: "#9f354b" }} onClick={() => decide(o.id, "PaymentRejected")}>رد پرداخت</button></div></>}
         {o.sellerMessage && <p className="note">پیام ثبت‌شده: {o.sellerMessage}</p>}
       </article>)}
-      {orders.length === 0 && <p className="note">برای نمایش سفارش‌ها، کلید مدیر را وارد و روی «مشاهده سفارش‌ها» بزنید.</p>}
+      {orders.length === 0 && <p className="note">هنوز سفارشی ثبت نشده است.</p>}
+    </section>
+    <section className="card" style={{ marginTop: 22 }}>
+      <h2>وضعیت اعلان‌ها ({notifications.length})</h2>
+      {notifications.map(n => <article key={n.id} style={{ borderTop: "1px solid #e5e5e5", padding: "12px 0" }}>
+        <strong>{n.orderNumber}</strong>
+        <p className="note">{n.notificationType === "SellerNewOrder" ? "اعلان سفارش جدید به فروشنده" : "اعلان وضعیت به مشتری"}</p>
+        <p className="note">{n.sentAt ? "پذیرفته‌شده توسط WhatsApp" : n.failedAt ? "ارسال ناموفق پس از پایان تلاش‌ها" : `در صف ارسال · تلاش‌ها: ${n.attempts}`}</p>
+        {n.lastError && <p className="error">{n.lastError}</p>}
+        {n.failedAt && <button className="primary" disabled={busy} onClick={() => retryNotification(n.id)}>تلاش مجدد</button>}
+      </article>)}
+      {notifications.length === 0 && <p className="note">هنوز اعلانی ثبت نشده است.</p>}
     </section>
   </div></main>;
 }
