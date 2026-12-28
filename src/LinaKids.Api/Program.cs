@@ -91,6 +91,26 @@ app.Use(async (context, next) =>
 });
 if (!app.Environment.IsDevelopment()) app.UseHsts();
 app.UseCors();
+app.Use(async (context, next) =>
+{
+    var isAdminMutation = context.Request.Path.StartsWithSegments("/api/admin") &&
+        !HttpMethods.IsGet(context.Request.Method) &&
+        !HttpMethods.IsHead(context.Request.Method) &&
+        !HttpMethods.IsOptions(context.Request.Method);
+    var isLogin = context.Request.Path.Equals("/api/admin/session/login", StringComparison.OrdinalIgnoreCase);
+    if (isAdminMutation && !isLogin)
+    {
+        var origin = context.Request.Headers.Origin.ToString().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(origin) || !allowedOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { error = "Untrusted request origin." });
+            return;
+        }
+    }
+
+    await next();
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
