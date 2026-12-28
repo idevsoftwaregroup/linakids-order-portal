@@ -11,7 +11,7 @@ public sealed class PrivateFileStorage(IConfiguration configuration, IWebHostEnv
 
         var root = configuration["Storage:PrivatePath"];
         if (string.IsNullOrWhiteSpace(root))
-            root = Path.Combine(environment.ContentRootPath, "private-uploads");
+            root = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "private", "uploads"));
 
         var header = new byte[12];
         await using var input = file.OpenReadStream();
@@ -63,7 +63,7 @@ public sealed class PrivateFileStorage(IConfiguration configuration, IWebHostEnv
         if (string.IsNullOrWhiteSpace(name) || Path.GetFileName(name) != name) return;
         var root = configuration["Storage:PrivatePath"];
         if (string.IsNullOrWhiteSpace(root))
-            root = Path.Combine(environment.ContentRootPath, "private-uploads");
+            root = Path.GetFullPath(Path.Combine(environment.ContentRootPath, "..", "private", "uploads"));
         var path = Path.Combine(root, name);
         if (File.Exists(path)) File.Delete(path);
     }
