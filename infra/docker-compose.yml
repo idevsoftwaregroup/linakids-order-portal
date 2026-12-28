@@ -65,3 +65,5 @@ services:
 volumes:
   linakids-db:
   linakids-uploads:
+
+  linakids-dpkeys:
