@@ -182,7 +182,14 @@ admin.MapGet("/orders/{id:guid}/images/{kind}", async (Guid id, string kind, App
     if (fileName is null) return Results.BadRequest();
     var root = config["Storage:PrivatePath"] ?? Path.Combine(app.Environment.ContentRootPath, "private-uploads");
     var path = Path.Combine(root, fileName);
-    return File.Exists(path) ? Results.File(path, "application/octet-stream") : Results.NotFound();
+    var contentType = Path.GetExtension(fileName).ToLowerInvariant() switch
+    {
+        ".jpg" => "image/jpeg",
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        _ => "application/octet-stream"
+    };
+    return File.Exists(path) ? Results.File(path, contentType) : Results.NotFound();
 });
 
 admin.MapPost("/orders/{id:guid}/decision", async (Guid id, DecisionRequest body, AppDbContext db, IOrderNotifier notifier, CancellationToken ct) =>
