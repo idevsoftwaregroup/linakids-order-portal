@@ -59,7 +59,7 @@ public sealed class WhatsAppCloudApiNotifier(
         if (string.IsNullOrWhiteSpace(AccessToken) || string.IsNullOrWhiteSpace(PhoneNumberId))
         {
             logger.LogInformation("WhatsApp is not configured; notification for template {TemplateName} was not sent.", templateName);
-            return;
+            return false;
         }
 
         var parameters = values.Select(value => new { type = "text", text = value }).ToArray();
@@ -89,11 +89,12 @@ public sealed class WhatsAppCloudApiNotifier(
                 var responseBody = await response.Content.ReadAsStringAsync(ct);
                 logger.LogError("WhatsApp API returned {StatusCode} for template {TemplateName}: {Response}",
                     (int)response.StatusCode, templateName, responseBody);
-                return;
+                return false;
             }
 
             logger.LogInformation("WhatsApp template {TemplateName} accepted for recipient ending {LastFour}.",
                 templateName, recipient.Length > 4 ? recipient[^4..] : "****");
+            return true;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
