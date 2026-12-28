@@ -359,7 +359,8 @@ app.MapPost("/api/orders", async (
 app.MapGet("/api/push/public-key", (IConfiguration config) =>
 {
     var key = config["WebPush:PublicKey"];
-    return string.IsNullOrWhiteSpace(key)
+    var privateKey = config["WebPush:PrivateKey"];
+    return string.IsNullOrWhiteSpace(key) || string.IsNullOrWhiteSpace(privateKey)
         ? Results.NotFound(new { enabled = false })
         : Results.Ok(new { enabled = true, publicKey = key });
 });
@@ -377,7 +378,7 @@ app.MapPost("/api/orders/track/{token}/push-subscription", async (
     if (order is null) return Results.NotFound();
     if (!Uri.TryCreate(body.Endpoint, UriKind.Absolute, out var endpoint) ||
         (endpoint.Scheme != Uri.UriSchemeHttps && !(http.Request.IsHttps == false && endpoint.IsLoopback && endpoint.Scheme == Uri.UriSchemeHttp)) ||
-        endpoint.Host.Length > 253 ||
+        endpoint.Host.Length > 253 || body.Endpoint.Length > 2048 ||
         body.Keys is null || string.IsNullOrWhiteSpace(body.Keys.P256dh) || body.Keys.P256dh.Length > 256 ||
         string.IsNullOrWhiteSpace(body.Keys.Auth) || body.Keys.Auth.Length > 128)
         return Results.BadRequest(new { error = "Invalid push subscription." });
