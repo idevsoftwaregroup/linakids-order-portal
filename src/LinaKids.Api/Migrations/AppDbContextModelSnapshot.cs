@@ -35,6 +35,39 @@ public sealed class AppDbContextModelSnapshot : ModelSnapshot
             b.Navigation("Order");
         });
 
+        modelBuilder.Entity("LinaKids.Api.Models.WebPushSubscription", b =>
+        {
+            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+            b.Property<string>("Auth").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)");
+            b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("Endpoint").IsRequired().HasMaxLength(2048).HasColumnType("character varying(2048)");
+            b.Property<DateTimeOffset?>("LastUsedAt").HasColumnType("timestamp with time zone");
+            b.Property<string>("P256dh").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<Guid>("OrderId").HasColumnType("uuid");
+            b.HasKey("Id");
+            b.HasIndex("Endpoint").IsUnique();
+            b.HasIndex("OrderId");
+            b.ToTable("WebPushSubscriptions");
+            b.HasOne("LinaKids.Api.Models.Order", "Order").WithMany().HasForeignKey("OrderId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+            b.Navigation("Order");
+        });
+
+        modelBuilder.Entity("LinaKids.Api.Models.WhatsAppDeliveryStatus", b =>
+        {
+            b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+            b.Property<string>("ProviderMessageId").IsRequired().HasMaxLength(256).HasColumnType("character varying(256)");
+            b.Property<string>("Status").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)");
+            b.Property<string>("RecipientLastFour").HasMaxLength(4).HasColumnType("character varying(4)");
+            b.Property<DateTimeOffset?>("ProviderTimestamp").HasColumnType("timestamp with time zone");
+            b.Property<string>("ErrorCode").HasMaxLength(64).HasColumnType("character varying(64)");
+            b.Property<string>("ErrorTitle").HasMaxLength(500).HasColumnType("character varying(500)");
+            b.Property<DateTimeOffset>("ReceivedAt").HasColumnType("timestamp with time zone");
+            b.HasKey("Id");
+            b.HasIndex("ProviderMessageId", "Status").IsUnique();
+            b.HasIndex("ReceivedAt");
+            b.ToTable("WhatsAppDeliveryStatuses");
+        });
+
         modelBuilder.Entity("LinaKids.Api.Models.Order", b =>
         {
             b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
