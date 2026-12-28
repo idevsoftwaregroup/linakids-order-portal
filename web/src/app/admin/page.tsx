@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5080";
 type Notification = { id: string; orderNumber: string; notificationType: string; attempts: number; lastError?: string | null; createdAt: string; nextAttemptAt: string; sentAt?: string | null; failedAt?: string | null };
+type DeliveryStatus = { providerMessageId: string; status: string; recipientLastFour?: string | null; providerTimestamp?: string | null; errorCode?: string | null; errorTitle?: string | null; receivedAt: string };
 type Order = {
   id: string; orderNumber: string; customerFirstName: string; customerLastName: string;
   phone: string; address: string; postalCode: string; claimedAmountRial: number;
@@ -14,6 +15,7 @@ export default function AdminPage() {
   const [key, setKey] = useState("");
   const [orders, setOrders] = useState<Order[]>([]);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [deliveryStatuses, setDeliveryStatuses] = useState<DeliveryStatus[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -45,13 +47,15 @@ export default function AdminPage() {
   async function loadOrders() {
     setBusy(true); setError("");
     try {
-      const [ordersResponse, notificationsResponse] = await Promise.all([
+      const [ordersResponse, notificationsResponse, deliveryResponse] = await Promise.all([
         fetch(`${API}/api/admin/orders`, { credentials: "include", cache: "no-store" }),
-        fetch(`${API}/api/admin/notifications`, { credentials: "include", cache: "no-store" })
+        fetch(`${API}/api/admin/notifications`, { credentials: "include", cache: "no-store" }),
+        fetch(`${API}/api/admin/delivery-statuses`, { credentials: "include", cache: "no-store" })
       ]);
-      if (!ordersResponse.ok || !notificationsResponse.ok) throw new Error("دریافت اطلاعات پنل ناموفق بود؛ ممکن است نشست مدیر منقضی شده باشد.");
+      if (!ordersResponse.ok || !notificationsResponse.ok || !deliveryResponse.ok) throw new Error("دریافت اطلاعات پنل ناموفق بود؛ ممکن است نشست مدیر منقضی شده باشد.");
       setOrders(await ordersResponse.json());
       setNotifications(await notificationsResponse.json());
+      setDeliveryStatuses(await deliveryResponse.json());
     } catch (e) { setError(e instanceof Error ? e.message : "خطای نامشخص"); }
     finally { setBusy(false); }
   }
@@ -125,6 +129,8 @@ export default function AdminPage() {
     </section>}
   </div></main>;
 }
+
+function deliveryFa(status: string) { const map: Record<string, string> = { sent: "پذیرفته‌شده توسط Meta", delivered: "تحویل به دستگاه", read: "خوانده‌شده", failed: "ناموفق" }; return map[status] ?? status; }
 
 function statusFa(status: string) {
   const map: Record<string, string> = { PendingReview: "در انتظار بررسی", PaymentApproved: "پرداخت تأیید شد", PaymentRejected: "پرداخت رد شد", Processing: "در حال آماده‌سازی", Shipped: "ارسال شد", Completed: "تکمیل شد" };
