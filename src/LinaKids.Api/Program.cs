@@ -231,6 +231,35 @@ admin.MapGet("/orders", async (AppDbContext db, CancellationToken ct) =>
         .Select(x => new { x.Id, x.OrderNumber, x.CustomerFirstName, x.CustomerLastName, x.Phone, x.Address, x.PostalCode, x.ClaimedAmountRial, x.Status, x.CreatedAt, x.SellerMessage })
         .ToListAsync(ct)));
 
+admin.MapGet("/notifications", async (AppDbContext db, CancellationToken ct) =>
+    Results.Ok(await db.NotificationOutbox.AsNoTracking()
+        .OrderByDescending(x => x.CreatedAt).Take(100)
+        .Select(x => new
+        {
+            x.Id,
+            x.Order.OrderNumber,
+            x.NotificationType,
+            x.Attempts,
+            x.LastError,
+            x.CreatedAt,
+            x.NextAttemptAt,
+            x.SentAt,
+            x.FailedAt
+        }).ToListAsync(ct)));
+
+admin.MapPost("/notifications/{id:guid}/retry", async (Guid id, AppDbContext db, CancellationToken ct) =>
+{
+    var notification = await db.NotificationOutbox.SingleOrDefaultAsync(x => x.Id == id, ct);
+    if (notification is null) return Results.NotFound();
+    if (notification.SentAt is not null) return Results.Conflict(new { error = "Notification was already accepted by the provider." });
+    notification.Attempts = 0;
+    notification.FailedAt = null;
+    notification.LastError = null;
+    notification.NextAttemptAt = DateTimeOffset.UtcNow;
+    await db.SaveChangesAsync(ct);
+    return Results.Accepted();
+});
+
 admin.MapGet("/orders/{id:guid}/images/{kind}", async (Guid id, string kind, AppDbContext db, IConfiguration config, CancellationToken ct) =>
 {
     var order = await db.Orders.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
