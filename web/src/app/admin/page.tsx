@@ -18,7 +18,29 @@ export default function AdminPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
 
-  useEffect(() => {\n    fetch(`${API}/api/admin/session`, { credentials: "include", cache: "no-store" })\n      .then(r => r.ok ? r.json() : { authenticated: false })\n      .then(data => { if (data.authenticated) { setAuthenticated(true); void loadOrders(); } })\n      .catch(() => setAuthenticated(false));\n  }, []);\n\n  async function login() {\n    setBusy(true); setError("");\n    try {\n      const r = await fetch(`${API}/api/admin/session/login`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey: key }) });\n      if (!r.ok) throw new Error("کلید مدیر معتبر نیست یا ورود انجام نشد.");\n      setAuthenticated(true); setKey(""); await loadOrders();\n    } catch (e) { setError(e instanceof Error ? e.message : "ورود ناموفق بود."); }\n    finally { setBusy(false); }\n  }\n\n  async function logout() {\n    await fetch(`${API}/api/admin/session/logout`, { method: "POST", credentials: "include" });\n    setAuthenticated(false); setOrders([]); setMessage("");\n  }\n\n  async function loadOrders() {
+  useEffect(() => {
+    fetch(`${API}/api/admin/session`, { credentials: "include", cache: "no-store" })
+      .then(r => r.ok ? r.json() : { authenticated: false })
+      .then(data => { if (data.authenticated) { setAuthenticated(true); void loadOrders(); } })
+      .catch(() => setAuthenticated(false));
+  }, []);
+
+  async function login() {
+    setBusy(true); setError("");
+    try {
+      const r = await fetch(`${API}/api/admin/session/login`, { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey: key }) });
+      if (!r.ok) throw new Error("کلید مدیر معتبر نیست یا ورود انجام نشد.");
+      setAuthenticated(true); setKey(""); await loadOrders();
+    } catch (e) { setError(e instanceof Error ? e.message : "ورود ناموفق بود."); }
+    finally { setBusy(false); }
+  }
+
+  async function logout() {
+    await fetch(`${API}/api/admin/session/logout`, { method: "POST", credentials: "include" });
+    setAuthenticated(false); setOrders([]); setMessage("");
+  }
+
+  async function loadOrders() {
     setBusy(true); setError("");
     try {
       const r = await fetch(`${API}/api/admin/orders`, { credentials: "include", cache: "no-store" });
