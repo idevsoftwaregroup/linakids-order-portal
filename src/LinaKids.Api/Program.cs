@@ -529,7 +529,12 @@ static string NormalizeDigits(string value) => string.Concat(value.Select(charac
     _ => character
 }));
 
-// Client-side routes (/admin and /track/) are served by the exported Next.js application.
+// Keep the management route isolated from the customer form. If the exported admin
+// document is missing, never silently serve the customer-facing index.html at /admin.
+app.MapGet("/admin", () => Results.Redirect("/admin/"));
+app.MapFallbackToFile("/admin/{*path:nonfile}", "admin/index.html");
+
+// Client-side tracking routes and the public order form use the application shell.
 app.MapFallbackToFile("index.html");
 
 app.Run();
