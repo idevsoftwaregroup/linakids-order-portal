@@ -70,13 +70,18 @@ jobs:
         run: |
           npm install
           npm run build
+          test -s out/index.html
+          test -s out/admin/index.html
 
       - name: Package static frontend inside ASP.NET website
         shell: bash
         run: |
-          test -f web/out/index.html
+          test -s web/out/index.html
+          test -s web/out/admin/index.html
           mkdir -p src/LinaKids.Api/wwwroot
           cp -a web/out/. src/LinaKids.Api/wwwroot/
+          test -s src/LinaKids.Api/wwwroot/index.html
+          test -s src/LinaKids.Api/wwwroot/admin/index.html
 
       - name: Publish ASP.NET Core for MonsterASP (32-bit IIS)
         run: dotnet publish src/LinaKids.Api/LinaKids.Api.csproj --configuration Release --runtime win-x86 --self-contained false --output ./publish
